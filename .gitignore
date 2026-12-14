@@ -1,0 +1,19 @@
+**/bin/
+**/obj/
+artifacts/
+.vs/
+*.user
+*.suo
+*.log
+**/__pycache__/
+*.pyc
+.packages/
+**/data/
+*.sqlite*
+*.jsonl.zst
+# Only fixed synthetic inputs under tests/fixtures belong in version control.
+*.jsonl
+!tests/fixtures/*.jsonl
+.vscode/
+.impeccable/
+*.lnk

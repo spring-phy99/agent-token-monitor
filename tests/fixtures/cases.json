@@ -1,0 +1,534 @@
+[
+  {
+    "name": "weighted",
+    "paths": [
+      "tests/fixtures/weighted-0.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2025-12-31T23:59:59+00:00",
+      "end": "2026-01-01T00:16:40+00:00"
+    },
+    "expected": {
+      "sample_count": 2,
+      "output_tokens": 200,
+      "timed_samples": 2,
+      "duration_seconds": 10,
+      "rate": 20,
+      "cache_percent": 10,
+      "cache_samples": 2,
+      "input_tokens": 1000,
+      "cached_input_tokens": 100,
+      "reasoning_tokens": 60
+    },
+    "intentional_difference": null,
+    "expected_durations_ms": [
+      1000,
+      9000
+    ]
+  },
+  {
+    "name": "dual-stream",
+    "paths": [
+      "tests/fixtures/dual-stream-0.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2025-12-31T23:59:59+00:00",
+      "end": "2026-01-01T00:16:40+00:00"
+    },
+    "expected": {
+      "sample_count": 1,
+      "output_tokens": 100,
+      "timed_samples": 1,
+      "duration_seconds": 5,
+      "rate": 20,
+      "cache_percent": 75,
+      "cache_samples": 1,
+      "input_tokens": 1000,
+      "cached_input_tokens": 750,
+      "reasoning_tokens": 30
+    },
+    "intentional_difference": null,
+    "expected_durations_ms": [
+      5000
+    ]
+  },
+  {
+    "name": "equal-usage",
+    "paths": [
+      "tests/fixtures/equal-usage-0.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2025-12-31T23:59:59+00:00",
+      "end": "2026-01-01T00:16:40+00:00"
+    },
+    "expected": {
+      "sample_count": 2,
+      "output_tokens": 200,
+      "timed_samples": 2,
+      "duration_seconds": 10,
+      "rate": 20,
+      "cache_percent": 75,
+      "cache_samples": 2,
+      "input_tokens": 2000,
+      "cached_input_tokens": 1500,
+      "reasoning_tokens": 60
+    },
+    "intentional_difference": null,
+    "expected_durations_ms": [
+      5000,
+      5000
+    ]
+  },
+  {
+    "name": "legacy-reset",
+    "paths": [
+      "tests/fixtures/legacy-reset-0.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2025-12-31T23:59:59+00:00",
+      "end": "2026-01-01T00:16:40+00:00"
+    },
+    "expected": {
+      "sample_count": 2,
+      "output_tokens": 300,
+      "timed_samples": 2,
+      "duration_seconds": 10,
+      "rate": 30,
+      "cache_percent": 75,
+      "cache_samples": 2,
+      "input_tokens": 2000,
+      "cached_input_tokens": 1500,
+      "reasoning_tokens": 60
+    },
+    "intentional_difference": null,
+    "expected_durations_ms": [
+      5000,
+      5000
+    ]
+  },
+  {
+    "name": "legacy-increase",
+    "paths": [
+      "tests/fixtures/legacy-increase-0.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2025-12-31T23:59:59+00:00",
+      "end": "2026-01-01T00:16:40+00:00"
+    },
+    "expected": {
+      "sample_count": 2,
+      "output_tokens": 200,
+      "timed_samples": 2,
+      "duration_seconds": 6,
+      "rate": 33.333333333333336,
+      "cache_percent": 75,
+      "cache_samples": 2,
+      "input_tokens": 2000,
+      "cached_input_tokens": 1500,
+      "reasoning_tokens": 60
+    },
+    "intentional_difference": null,
+    "expected_durations_ms": [
+      3000,
+      3000
+    ]
+  },
+  {
+    "name": "missing",
+    "paths": [
+      "tests/fixtures/missing-0.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2025-12-31T23:59:59+00:00",
+      "end": "2026-01-01T00:16:40+00:00"
+    },
+    "expected": {
+      "sample_count": 2,
+      "output_tokens": 150,
+      "timed_samples": 1,
+      "duration_seconds": 5,
+      "rate": 20,
+      "cache_percent": 75,
+      "cache_samples": 1,
+      "input_tokens": 1000,
+      "cached_input_tokens": 750,
+      "reasoning_tokens": 30
+    },
+    "intentional_difference": null,
+    "expected_durations_ms": [
+      null,
+      5000
+    ]
+  },
+  {
+    "name": "cache-invalid",
+    "paths": [
+      "tests/fixtures/cache-invalid-0.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2025-12-31T23:59:59+00:00",
+      "end": "2026-01-01T00:16:40+00:00"
+    },
+    "expected": {
+      "sample_count": 2,
+      "output_tokens": 200,
+      "timed_samples": 2,
+      "duration_seconds": 10,
+      "rate": 20,
+      "cache_percent": 0,
+      "cache_samples": 1,
+      "input_tokens": 100,
+      "cached_input_tokens": 0,
+      "reasoning_tokens": 60
+    },
+    "intentional_difference": null,
+    "expected_durations_ms": [
+      5000,
+      5000
+    ]
+  },
+  {
+    "name": "short-duration",
+    "paths": [
+      "tests/fixtures/short-duration-0.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2025-12-31T23:59:59+00:00",
+      "end": "2026-01-01T00:16:40+00:00"
+    },
+    "expected": {
+      "sample_count": 1,
+      "output_tokens": 100,
+      "timed_samples": 0,
+      "duration_seconds": 0,
+      "rate": null,
+      "cache_percent": 75,
+      "cache_samples": 1,
+      "input_tokens": 1000,
+      "cached_input_tokens": 750,
+      "reasoning_tokens": 30
+    },
+    "intentional_difference": null,
+    "expected_durations_ms": [
+      20
+    ]
+  },
+  {
+    "name": "reasoning-subset",
+    "paths": [
+      "tests/fixtures/reasoning-subset-0.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2025-12-31T23:59:59+00:00",
+      "end": "2026-01-01T00:16:40+00:00"
+    },
+    "expected": {
+      "sample_count": 1,
+      "output_tokens": 100,
+      "timed_samples": 1,
+      "duration_seconds": 5,
+      "rate": 20,
+      "cache_percent": 75,
+      "cache_samples": 1,
+      "input_tokens": 1000,
+      "cached_input_tokens": 750,
+      "reasoning_tokens": 80
+    },
+    "intentional_difference": null,
+    "expected_durations_ms": [
+      5000
+    ]
+  },
+  {
+    "name": "stream-tools",
+    "paths": [
+      "tests/fixtures/stream-tools-0.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2025-12-31T23:59:59+00:00",
+      "end": "2026-01-01T00:16:40+00:00"
+    },
+    "expected": {
+      "sample_count": 2,
+      "output_tokens": 180,
+      "timed_samples": 2,
+      "duration_seconds": 9,
+      "rate": 20,
+      "cache_percent": 75,
+      "cache_samples": 2,
+      "input_tokens": 2000,
+      "cached_input_tokens": 1500,
+      "reasoning_tokens": 60
+    },
+    "intentional_difference": null,
+    "expected_durations_ms": [
+      5000,
+      4000
+    ]
+  },
+  {
+    "name": "messages",
+    "paths": [
+      "tests/fixtures/messages-0.jsonl"
+    ],
+    "selection": {
+      "mode": "messages",
+      "first_index": 0,
+      "last_index": 1
+    },
+    "expected": {
+      "sample_count": 2,
+      "output_tokens": 200,
+      "timed_samples": 2,
+      "duration_seconds": 10,
+      "rate": 20,
+      "cache_percent": 75,
+      "cache_samples": 2,
+      "input_tokens": 2000,
+      "cached_input_tokens": 1500,
+      "reasoning_tokens": 60
+    },
+    "intentional_difference": null,
+    "expected_durations_ms": [
+      5000,
+      5000,
+      5000
+    ]
+  },
+  {
+    "name": "inclusive-time",
+    "paths": [
+      "tests/fixtures/inclusive-time-0.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2026-01-01T00:00:05+00:00",
+      "end": "2026-01-01T00:00:05+00:00"
+    },
+    "expected": {
+      "sample_count": 1,
+      "output_tokens": 100,
+      "timed_samples": 1,
+      "duration_seconds": 5,
+      "rate": 20,
+      "cache_percent": 75,
+      "cache_samples": 1,
+      "input_tokens": 1000,
+      "cached_input_tokens": 750,
+      "reasoning_tokens": 30
+    },
+    "intentional_difference": null,
+    "expected_durations_ms": [
+      5000,
+      5000
+    ]
+  },
+  {
+    "name": "resume",
+    "paths": [
+      "tests/fixtures/resume-0.jsonl",
+      "tests/fixtures/resume-1.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2025-12-31T23:59:59+00:00",
+      "end": "2026-01-01T00:16:40+00:00"
+    },
+    "expected": {
+      "sample_count": 2,
+      "output_tokens": 300,
+      "timed_samples": 1,
+      "duration_seconds": 5,
+      "rate": 20,
+      "cache_percent": 75,
+      "cache_samples": 2,
+      "input_tokens": 2000,
+      "cached_input_tokens": 1500,
+      "reasoning_tokens": 60
+    },
+    "intentional_difference": null,
+    "expected_durations_ms": [
+      5000,
+      null
+    ]
+  },
+  {
+    "name": "overlap",
+    "paths": [
+      "tests/fixtures/overlap-0.jsonl",
+      "tests/fixtures/overlap-1.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2025-12-31T23:59:59+00:00",
+      "end": "2026-01-01T00:16:40+00:00"
+    },
+    "expected": {
+      "sample_count": 2,
+      "output_tokens": 200,
+      "timed_samples": 2,
+      "duration_seconds": 10,
+      "rate": 20,
+      "cache_percent": 75,
+      "cache_samples": 2,
+      "input_tokens": 2000,
+      "cached_input_tokens": 1500,
+      "reasoning_tokens": 60
+    },
+    "intentional_difference": null,
+    "expected_durations_ms": [
+      5000,
+      5000
+    ]
+  },
+  {
+    "name": "model-switch",
+    "paths": [
+      "tests/fixtures/model-switch-0.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2025-12-31T23:59:59+00:00",
+      "end": "2026-01-01T00:16:40+00:00"
+    },
+    "expected": {
+      "sample_count": 2,
+      "output_tokens": 200,
+      "timed_samples": 2,
+      "duration_seconds": 9,
+      "rate": 22.22222222222222,
+      "cache_percent": 75,
+      "cache_samples": 2,
+      "input_tokens": 2000,
+      "cached_input_tokens": 1500,
+      "reasoning_tokens": 60
+    },
+    "intentional_difference": null,
+    "expected_durations_ms": [
+      5000,
+      4000
+    ]
+  },
+  {
+    "name": "completed-gap",
+    "paths": [
+      "tests/fixtures/completed-gap-0.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2025-12-31T23:59:59+00:00",
+      "end": "2026-01-01T00:16:40+00:00"
+    },
+    "expected": {
+      "sample_count": 2,
+      "output_tokens": 200,
+      "timed_samples": 1,
+      "duration_seconds": 5,
+      "rate": 20,
+      "cache_percent": 75,
+      "cache_samples": 2,
+      "input_tokens": 2000,
+      "cached_input_tokens": 1500,
+      "reasoning_tokens": 60
+    },
+    "intentional_difference": "Clear request boundary on task completion; unknown next-request start must not include idle time.",
+    "expected_durations_ms": [
+      5000,
+      null
+    ]
+  },
+  {
+    "name": "reverse-stream",
+    "paths": [
+      "tests/fixtures/reverse-stream-0.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2025-12-31T23:59:59+00:00",
+      "end": "2026-01-01T00:16:40+00:00"
+    },
+    "expected": {
+      "sample_count": 1,
+      "output_tokens": 100,
+      "timed_samples": 1,
+      "duration_seconds": 5,
+      "rate": 20,
+      "cache_percent": 75,
+      "cache_samples": 1,
+      "input_tokens": 1000,
+      "cached_input_tokens": 750,
+      "reasoning_tokens": 30
+    },
+    "intentional_difference": "Pair a legacy sample with a near-time response record in reverse emission order.",
+    "expected_durations_ms": [
+      5000
+    ]
+  },
+  {
+    "name": "delayed-tool-usage",
+    "paths": [
+      "tests/fixtures/delayed-tool-usage-0.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2025-12-31T23:59:59+00:00",
+      "end": "2026-01-01T00:16:40+00:00"
+    },
+    "expected": {
+      "sample_count": 2,
+      "output_tokens": 200,
+      "timed_samples": 2,
+      "duration_seconds": 6,
+      "rate": 33.333333333333336,
+      "cache_percent": 75,
+      "cache_samples": 2,
+      "input_tokens": 2000,
+      "cached_input_tokens": 1500,
+      "reasoning_tokens": 60
+    },
+    "intentional_difference": "Stop generation timing at tool-call dispatch when usage is logged after tool execution has begun.",
+    "expected_durations_ms": [
+      1000,
+      5000
+    ]
+  },
+  {
+    "name": "legacy-resume-same-total",
+    "paths": [
+      "tests/fixtures/legacy-resume-same-total-0.jsonl",
+      "tests/fixtures/legacy-resume-same-total-1.jsonl"
+    ],
+    "selection": {
+      "mode": "time",
+      "start": "2025-12-31T23:59:59+00:00",
+      "end": "2026-01-01T00:16:40+00:00"
+    },
+    "expected": {
+      "sample_count": 2,
+      "output_tokens": 200,
+      "timed_samples": 2,
+      "duration_seconds": 9,
+      "rate": 22.22222222222222,
+      "cache_percent": 75,
+      "cache_samples": 2,
+      "input_tokens": 2000,
+      "cached_input_tokens": 1500,
+      "reasoning_tokens": 60
+    },
+    "intentional_difference": "Resume metadata resets the legacy cumulative-counter baseline even when the first new total equals the old total.",
+    "expected_durations_ms": [
+      5000,
+      4000
+    ]
+  }
+]

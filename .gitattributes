@@ -1,0 +1,2 @@
+# Preserve the byte hashes of the unmodified development oracle on Windows checkouts.
+tests/reference/* -text

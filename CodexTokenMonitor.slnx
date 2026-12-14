@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CodexTokenMonitor/CodexTokenMonitor.csproj" />
+    <Project Path="src/CodexTokenMonitor.Launcher/CodexTokenMonitor.Launcher.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CodexTokenMonitor.Tests/CodexTokenMonitor.Tests.csproj" />
+  </Folder>
+</Solution>

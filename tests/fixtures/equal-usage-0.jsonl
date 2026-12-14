@@ -1,0 +1,4 @@
+{"timestamp": "2026-01-01T00:00:00+00:00", "type": "session_meta", "payload": {"id": "equal-usage", "model": "fixture-model", "originator": "codex_cli_rs"}}
+{"timestamp": "2026-01-01T00:00:00+00:00", "type": "event_msg", "payload": {"type": "task_started", "turn_id": "t"}}
+{"timestamp": "2026-01-01T00:00:05+00:00", "type": "token_usage_record", "payload": {"response_id": "a", "usage": {"input_tokens": 1000, "cached_input_tokens": 750, "output_tokens": 100, "reasoning_output_tokens": 30}}}
+{"timestamp": "2026-01-01T00:00:10+00:00", "type": "token_usage_record", "payload": {"response_id": "b", "usage": {"input_tokens": 1000, "cached_input_tokens": 750, "output_tokens": 100, "reasoning_output_tokens": 30}}}

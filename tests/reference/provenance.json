@@ -1,0 +1,11 @@
+{
+  "sha256": {
+    "history.py": "37e7f0796494dae07643abdd66d083a8fcc1d9199264c1d0a57640a7135909c5",
+    "LICENSE": "c38f79913415c5f4aa41b0b55dfefd1c846b63dfcdf4fbc4ed5825b3e8caa009",
+    "metrics.py": "0f1f8844718a8d2187ee514dada000f5fdf89e634858384699635a7929c9bcbf"
+  },
+  "repository": "https://github.com/drkang7/codex-token-hud",
+  "snapshot": "main retrieved 2026-10-17",
+  "purpose": "Unmodified upstream oracle; development only; never used by shipped application",
+  "archiveSHA256": "d1d61871f471041230ec40b24266148614aea7fbe1d60afae2ec8953371fd557"
+}
