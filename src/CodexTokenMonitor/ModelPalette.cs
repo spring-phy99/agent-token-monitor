@@ -9,10 +9,13 @@ internal static class ModelPalette
     private static readonly Dictionary<string, Swatch> Colors = new(StringComparer.OrdinalIgnoreCase)
     {
         // Primary / flagship models (clear classic colors)
+        ["gpt-6.3-astra"] = Swatch.FromRgb(0xC026D3),   // Classic Fuchsia
         ["gpt-6.1-sol"] = Swatch.FromRgb(0x0067C0),     // Classic Blue
         ["gpt-6.2-sol"] = Swatch.FromRgb(0xB8183A),     // Classic Crimson Red
         ["gpt-6.2-astra"] = Swatch.FromRgb(0x7C3AED),   // Classic Violet
+        ["gemini-4-carbon"] = Swatch.FromRgb(0x0F766E), // Deep Pine
         ["gemini-4-neon"] = Swatch.FromRgb(0x15803D),   // Classic Emerald Green
+        ["gemini-helium"] = Swatch.FromRgb(0x0891B2),   // Classic Cyan
         ["gpt-6-astra"] = Swatch.FromRgb(0xC86614),     // Classic Orange
         ["gpt-6-sol"] = Swatch.FromRgb(0x0D8A82),       // Classic Teal
         ["gpt-5.6-sol"] = Swatch.FromRgb(0x4338CA),     // Classic Indigo
@@ -40,11 +43,9 @@ internal static class ModelPalette
     private static readonly Swatch[] ReservedFuture =
     [
         Swatch.FromRgb(0x0284C7), // Sky Blue
-        Swatch.FromRgb(0xC026D3), // Fuchsia
         Swatch.FromRgb(0xE11D48), // Rose
         Swatch.FromRgb(0x65A30D), // Lime Green
         Swatch.FromRgb(0xCA8A04), // Gold
-        Swatch.FromRgb(0x0891B2), // Cyan
         Swatch.FromRgb(0x9333EA), // Purple
         Swatch.FromRgb(0x1D4ED8)  // Cobalt Blue
     ];

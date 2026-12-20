@@ -50,11 +50,12 @@ public sealed record CostSummary(decimal Usd, int Priced, int Unpriced, decimal 
 
 public static class ApiPricing
 {
-    public const string VerifiedOn = "2026-11-30";
+    public const string VerifiedOn = "2026-12-20";
     public const string EstimateBasis = "按当前 Standard 短上下文基础价重新估算，用户单价优先；排除按本地政策识别的免费审批。情景参考单列；均非实付账单、历史成交价或订阅配额。";
     public const string UnmodeledAdjustments = "Fast 与普通请求都按实际 Token 统计。主看板费用估算未计入速度档位、API 长上下文、缓存写入时长、地区或工具附加费。可在统计详情查看 Fast 的 API 等值加价。";
     public static IReadOnlyList<ModelPrice> Defaults { get; } = Array.AsReadOnly(new ModelPrice[]
     {
+        new("gpt-6.3-astra", 8m, .4m, 40m, "https://developers.openai.com/api/docs/models/gpt-6.3-astra"),
         new("gpt-6.2-astra", 8m, .4m, 40m, "https://developers.openai.com/api/docs/models/gpt-6.2-astra"),
         new("gpt-6.2-sol", 2m, .1m, 10m, "https://developers.openai.com/api/docs/models/gpt-6.2-sol"),
         new("gpt-6-astra", 10m, 1m, 50m, "https://developers.openai.com/api/docs/pricing"),
@@ -70,7 +71,9 @@ public static class ApiPricing
         new("gpt-5.4", 2.5m, .25m, 15m, "https://developers.openai.com/api/docs/models/gpt-5.4"),
         new("gpt-5.3-codex", 1.75m, .175m, 14m, "https://developers.openai.com/api/docs/models/gpt-5.3-codex"),
         new("gpt-5", 1.25m, .125m, 10m, "https://developers.openai.com/api/docs/models/gpt-5"),
+        new("gemini-4-carbon", 4m, .2m, 20m, "https://ai.google.dev/gemini-api/docs/pricing"),
         new("gemini-4-neon", 3m, .15m, 15m, "https://ai.google.dev/gemini-api/docs/pricing"),
+        new("gemini-helium", 1.5m, .075m, 7.5m, "https://ai.google.dev/gemini-api/docs/pricing"),
         new("gemini-4-hydrogen", 1.5m, .075m, 7.5m, "https://ai.google.dev/gemini-api/docs/pricing"),
         new("claude-opus-5-5", 4m, .2m, 20m, "https://docs.anthropic.com/en/docs/about-claude/pricing"),
         new("claude-sonnet-5-5", 2m, .1m, 10m, "https://docs.anthropic.com/en/docs/about-claude/pricing")

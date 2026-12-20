@@ -77,6 +77,8 @@ public static class AntigravityPaths
                     slug = slug[..m.Index];
                 }
             }
+            if (slug.Equals("gemini-4-helium", StringComparison.OrdinalIgnoreCase))
+                slug = "gemini-helium";
             return (slug, effort);
         }
 
@@ -85,8 +87,10 @@ public static class AntigravityPaths
             string baseLabel = LabelTierRegex.Replace(label, "").Trim();
             string derived = baseLabel.ToLowerInvariant() switch
             {
-                "gemini 4 neon" => "gemini-4-neon",
-                "gemini 4 hydrogen" => "gemini-4-hydrogen",
+                "gemini 4 carbon" or "gemini carbon" => "gemini-4-carbon",
+                "gemini 4 neon" or "gemini neon" => "gemini-4-neon",
+                "gemini helium" or "gemini 4 helium" => "gemini-helium",
+                "gemini 4 hydrogen" or "gemini hydrogen" => "gemini-4-hydrogen",
                 "claude opus 5.5" => "claude-opus-5-5",
                 "claude sonnet 5.5" => "claude-sonnet-5-5",
                 _ => baseLabel

@@ -30,6 +30,9 @@ internal static class SpeedTierSummaryTests
         Check(longResult.PremiumUsd == 1.372016m, "超过门槛后对整笔输入、缓存读和输出分别应用长上下文单价");
         var sol = SpeedTierSummary.Build([fast with { Model = "GPT-6.2-SOL" }], false);
         Check(sol.PremiumUsd == .174m, "Sol 使用独立的官方价格，接受大小写差异");
+        var astra63 = SpeedTierSummary.Build([fast with { Model = "gpt-6.3-astra" }], false);
+        var astra63Long = SpeedTierSummary.Build([longRequest with { Model = "gpt-6.3-astra" }], false);
+        Check(astra63.PremiumUsd == .696m && astra63Long.PremiumUsd == 1.372016m, "GPT-6.3 Astra 支持短上下文与长上下文 Fast 加价估算");
 
         var free = fast with { Model = "codex-auto-review", Context = new("chatgpt_http", true, "guardian") };
         var possibleReview = free with { Context = UsageContext.Unknown };

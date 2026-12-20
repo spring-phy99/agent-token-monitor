@@ -29,7 +29,7 @@ internal static class ModelChartTests
                 var sol = ModelPalette.For(newSol);
                 var astra = ModelPalette.For(b);
                 Check(astra.G - sol.G >= 50 && sol.B > astra.B, "6.2 Sol crimson is visibly separated from 6 Astra copper in both themes");
-                string[] names = [a, b, newSol, "gpt-6.2-astra", "gpt-6.1-terra", future, next];
+                string[] names = [a, b, newSol, "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.1-terra", "gemini-4-carbon", "gemini-4-neon", "gemini-helium", future, next];
                 Check(names.Select(name => ModelPalette.For(name).ToArgb()).Distinct().Count() == names.Length,
                     "New model colors stay distinct from reserved and previously assigned colors in both themes");
                 double Luminance(Color color)
@@ -38,7 +38,7 @@ internal static class ModelChartTests
                     return .2126 * Linear(color.R) + .7152 * Linear(color.G) + .0722 * Linear(color.B);
                 }
                 double[] backdrops = [Luminance(DashboardStyle.Canvas) + .05, Luminance(DashboardStyle.Surface) + .05];
-                foreach (string model in new[] { a, newSol, "gpt-5.6-sol", "gpt-6-sol", "gemini-4-neon", future })
+                foreach (string model in new[] { a, newSol, "gpt-6.3-astra", "gpt-5.6-sol", "gpt-6-sol", "gemini-4-carbon", "gemini-4-neon", "gemini-helium", future })
                 {
                     var tiers = new[] { "ultra", "max", "xhigh", "high", "medium", "low", "minimal", "none" }
                         .Select(tier => ModelPalette.For($"{model} ({tier})")).ToArray();

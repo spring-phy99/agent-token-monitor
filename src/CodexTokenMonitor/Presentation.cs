@@ -68,11 +68,17 @@ internal static class ModelOrder
 
     private static int VariantOrder(string baseName)
     {
-        if (!baseName.StartsWith("gpt-", StringComparison.OrdinalIgnoreCase)) return 0;
-        return baseName[(baseName.LastIndexOf('-') + 1)..].ToLowerInvariant() switch
-        {
-            "astra" => 0, "sol" => 1, "terra" => 2, "luna" => 3, _ => 4
-        };
+        if (baseName.StartsWith("gpt-", StringComparison.OrdinalIgnoreCase))
+            return baseName[(baseName.LastIndexOf('-') + 1)..].ToLowerInvariant() switch
+            {
+                "astra" => 0, "sol" => 1, "terra" => 2, "luna" => 3, _ => 4
+            };
+        if (baseName.StartsWith("gemini-", StringComparison.OrdinalIgnoreCase))
+            return baseName[(baseName.LastIndexOf('-') + 1)..].ToLowerInvariant() switch
+            {
+                "carbon" => 0, "neon" => 1, "helium" => 2, "hydrogen" => 3, _ => 4
+            };
+        return 0;
     }
 
     internal static (string BaseModel, string Effort) SplitEffort(string name)
@@ -90,6 +96,7 @@ internal static class ModelOrder
 
     private static System.Version Version(string baseName)
     {
+        if (baseName.Equals("gemini-helium", StringComparison.OrdinalIgnoreCase)) return new(4, 0, 0);
         var match = Regex.Match(baseName, @"^(?:gpt-|gemini-|claude-[a-z]+-)(\d+)(?:[.\-](\d+))?(?:[.\-](\d+))?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         if (!match.Success) return new(0, 0, 0);
         int Number(int group) => int.TryParse(match.Groups[group].Value, out int n) ? n : 0;

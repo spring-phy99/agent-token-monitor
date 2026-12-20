@@ -11,7 +11,7 @@ internal sealed class SpeedTierSummary
 {
     // The model pages linked by these built-in prices specify Fast = 2 × Standard.
     private static readonly Dictionary<string, ModelPrice> FastPrices = ApiPricing.Defaults
-        .Where(p => p.Model is "gpt-6.2-astra" or "gpt-6.2-sol")
+        .Where(p => p.Model is "gpt-6.3-astra" or "gpt-6.2-astra" or "gpt-6.2-sol")
         .ToDictionary(p => p.Model, StringComparer.OrdinalIgnoreCase);
 
     internal SpeedTierUsage Fast { get; private set; }
@@ -102,7 +102,7 @@ internal sealed class SpeedTierSummary
             text += $"\n其中 {AssumedNoCacheWrite:N0} 次缺少缓存写入字段，按无单列缓存写入费估算。";
         if (PricedFast + FreeFast < Fast.Requests)
             text += $"\n未估 {Fast.Requests - PricedFast - FreeFast:N0} 次：无对应 Fast 价 {UnpricedModel:N0}，缓存写入条件不明 {UnpricedCacheWrite:N0}，用量缺失或冲突 {UnpricedUsage:N0}，审批计费未知 {UnpricedReview:N0}。";
-        return text + "\n按 GPT-6.2 Astra / Sol 官方 API 价估算，相同用量与上下文长度下 Fast 的价格为普通的 2 倍。套餐实际扣额以账号用量为准。";
+        return text + "\n按 GPT-6.3 Astra / GPT-6.2 Astra & Sol 官方 API 价估算，相同用量与上下文长度下 Fast 的价格为普通的 2 倍。套餐实际扣额以账号用量为准。";
     }
 
     private static string Share(decimal part, decimal whole) =>

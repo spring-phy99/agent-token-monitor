@@ -97,7 +97,7 @@ internal static class Program
         ThemeService.Configure(History.HistorySettings.Load(data).DarkMode);
         using Form window = speedMonitor ? new SpeedWindow(home ?? Core.SessionCatalog.DefaultHome, logs: logs.ToArray(), antigravityHome: antigravityHome) : smokeTest || sessionMonitor || logs.Count > 0
             ? new MainWindow(collect: !smokeTest, home, logs.ToArray(), History.HistorySettings.Load(data), antigravityHome: antigravityHome)
-            : new UsageDashboard(home ?? Core.SessionCatalog.DefaultHome, data, capturePath, antigravityHome: antigravityHome);
+            : new UsageDashboard(home ?? Core.SessionCatalog.DefaultHome, data, capturePath, antigravityHome: antigravityHome, enableAutoUpdateCheck: dashboardMode);
         bool shown = false;
         bool handleCreated = false;
 

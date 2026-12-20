@@ -37,6 +37,8 @@ internal sealed class DashboardApplicationContext : ApplicationContext
         };
         TrayIcon.DoubleClick += (_, _) => RestoreMainWindow();
         dashboard.FormClosing += HideOnUserClose;
+        dashboard.ApplicationExitRequested += () => ExitThread();
+        dashboard.DirectHandoffRequested += TryHandoffToRelease;
         ApplyInitialState(initialState);
         if (instance is not null)
             activationWait = ThreadPool.RegisterWaitForSingleObject(instance.Activation, OnActivation, null, Timeout.Infinite, false);

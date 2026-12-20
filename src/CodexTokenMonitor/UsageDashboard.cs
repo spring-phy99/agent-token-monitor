@@ -97,13 +97,19 @@ internal sealed class UsageDashboard : ThemedForm
     private bool hasLoadedOnce;
     private string? refreshError;
     private bool busy, binding, allDays;
+    private readonly bool enableAutoUpdateCheck;
+    private bool autoUpdateChecked;
+    private readonly Label versionLabel;
+    private UpdateCheckResult? pendingUpdateResult;
+    internal event Action? ApplicationExitRequested;
+    internal event Func<ReleaseCandidate, bool>? DirectHandoffRequested;
     private SessionUsage[] tree = [];
     public bool LoadedHistory { get; private set; }
 
-    public UsageDashboard(string home, string dataDirectory, string? capturePath = null, TimeProvider? clock = null, string? antigravityHome = null)
+    public UsageDashboard(string home, string dataDirectory, string? capturePath = null, TimeProvider? clock = null, string? antigravityHome = null, bool enableAutoUpdateCheck = false)
     {
         Icon = AppBranding.WindowIcon;
-        this.home = home; this.dataDirectory = dataDirectory; this.capturePath = capturePath; this.antigravityHome = antigravityHome;
+        this.home = home; this.dataDirectory = dataDirectory; this.capturePath = capturePath; this.antigravityHome = antigravityHome; this.enableAutoUpdateCheck = enableAutoUpdateCheck;
         speedSampler = new(home, dataDirectory);
         this.clock = clock ?? TimeProvider.System;
         refreshSchedule = new(this.clock);
@@ -136,26 +142,29 @@ internal sealed class UsageDashboard : ThemedForm
         sidebar.Controls.Add(recentProjects, 0, 2);
         var utilities = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = Padding.Empty };
         utilities.Controls.Add(new RailDivider());
-        Button sessionsNav = DashboardStyle.Button("会话与子任务"), projectButton = DashboardStyle.Button("项目分组…"), prices = DashboardStyle.Button("单价设置…"), schedule = DashboardStyle.Button("定时设置…"), legacy = DashboardStyle.Button("单会话监控"), speed = DashboardStyle.Button("速度小窗"), subscription = DashboardStyle.Button("会员回本"), live = DashboardStyle.Button("实时补采…"), theme = DashboardStyle.Button(settings.DarkMode ? "浅色模式" : "深色模式");
+        Button sessionsNav = DashboardStyle.Button("会话与子任务"), projectButton = DashboardStyle.Button("项目分组…"), prices = DashboardStyle.Button("单价设置…"), schedule = DashboardStyle.Button("定时设置…"), legacy = DashboardStyle.Button("单会话监控"), speed = DashboardStyle.Button("速度小窗"), subscription = DashboardStyle.Button("会员回本"), live = DashboardStyle.Button("实时补采…"), theme = DashboardStyle.Button(settings.DarkMode ? "浅色模式" : "深色模式"), checkUpdates = DashboardStyle.Button("检查更新…");
         sessionsNav.AccessibleName = "导航：会话与子任务";
         subscription.AccessibleName = "会员回本设置";
         subscription.Click += (_, _) => OpenSubscriptionDialog();
         contextTip.SetToolTip(subscription, "配置会员充值金额与计费周期，查看本周期 Token 估算价值与回本倍数。");
         theme.AccessibleName = "切换深浅主题";
         theme.Click += (_, _) => { settings.DarkMode = !settings.DarkMode; settings.Save(dataDirectory); ThemeService.Configure(settings.DarkMode); };
+        checkUpdates.AccessibleName = "检查更新";
+        checkUpdates.Click += (_, _) => OpenUpdateDialog(initialResult: null);
+        contextTip.SetToolTip(checkUpdates, "连接 GitHub Releases 检查是否有新版本，可选择自动下载更新。");
         live.Click += async (_, _) => { using var dialog = new LiveCaptureDialog(dataDirectory, settings); dialog.ShowDialog(this); await ReloadAsync(); };
         var settingsButton = DashboardStyle.Button("更多工具");
         var settingsGroup = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = Padding.Empty, Visible = false };
         foreach (var (button, symbol) in new[]
         {
             (sessionsNav, AppSymbol.Sessions), (legacy, AppSymbol.Sessions), (speed, AppSymbol.Live), (subscription, AppSymbol.Subscription), (statisticsDetails, AppSymbol.Details), (settingsButton, AppSymbol.Settings),
-            (projectButton, AppSymbol.Project), (prices, AppSymbol.Settings), (schedule, AppSymbol.Clock), (live, AppSymbol.Live), (theme, AppSymbol.Settings)
+            (projectButton, AppSymbol.Project), (prices, AppSymbol.Settings), (schedule, AppSymbol.Clock), (live, AppSymbol.Live), (theme, AppSymbol.Settings), (checkUpdates, AppSymbol.Refresh)
         })
         {
             button.AutoSize = false; button.Width = 130; button.Height = 30; button.Margin = new Padding(0, 0, 0, 3);
             if (button is FluentButton command) { command.Rail = true; command.Navigation = true; command.Symbol = symbol; }
         }
-        settingsGroup.Controls.AddRange([sessionsNav, projectButton, prices, schedule, live, legacy, theme]);
+        settingsGroup.Controls.AddRange([sessionsNav, projectButton, prices, schedule, live, legacy, theme, checkUpdates]);
         settingsButton.AccessibleName = "更多工具";
         settingsButton.Click += (_, _) =>
         {
@@ -163,7 +172,10 @@ internal sealed class UsageDashboard : ThemedForm
             settingsButton.Text = settingsGroup.Visible ? "收起工具" : "更多工具";
         };
         utilities.Controls.AddRange([speed, subscription, statisticsDetails, settingsGroup, settingsButton]);
-        utilities.Controls.Add(new Label { Text = $"v{ProductVersionLabel}", ForeColor = DashboardStyle.Subtle, AutoSize = true, Font = Presentation.TextFont(8), Margin = new Padding(4, 7, 0, 0) });
+        versionLabel = new Label { Text = $"v{ProductVersionLabel}", ForeColor = DashboardStyle.Subtle, AutoSize = true, Font = Presentation.TextFont(8), Margin = new Padding(4, 7, 0, 0), Cursor = Cursors.Hand, AccessibleName = "版本与检查更新" };
+        contextTip.SetToolTip(versionLabel, "点击检查是否有新版本。");
+        versionLabel.Click += (_, _) => OpenUpdateDialog(pendingUpdateResult is { UpdateAvailable: true } ? pendingUpdateResult : null);
+        utilities.Controls.Add(versionLabel);
         sidebar.Controls.Add(utilities, 0, 3); shell.Controls.Add(sidebar, 0, 0);
         var pageInsets = new Padding(32, 20, 32, 22);
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = pageInsets, ColumnCount = 1, RowCount = 5, Margin = Padding.Empty };
@@ -944,7 +956,15 @@ internal sealed class UsageDashboard : ThemedForm
             await ReloadAsync();
             if (IsDisposed) return;
             await RefreshHistory();
-            if (!IsDisposed && capturePath is null) timer.Start();
+            if (!IsDisposed && capturePath is null)
+            {
+                timer.Start();
+                if (enableAutoUpdateCheck && !autoUpdateChecked)
+                {
+                    autoUpdateChecked = true;
+                    _ = CheckUpdatesInBackgroundAsync();
+                }
+            }
         };
         timer.Tick += async (_, _) => await RefreshTickAsync();
         FormClosed += (_, _) =>
@@ -2163,5 +2183,76 @@ internal sealed class UsageDashboard : ThemedForm
             toast.ShowMessage(details ? "已导出请求明细 CSV" : "已导出每日汇总 CSV");
         }
         catch (IOException ex) { MessageBox.Show(this, ex.Message, "导出未完成", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+    }
+
+    private async Task CheckUpdatesInBackgroundAsync()
+    {
+        if (!settings.AutoCheckUpdates || capturePath is not null) return;
+        long nowMs = clock.GetUtcNow().ToUnixTimeMilliseconds();
+        if (settings.LastUpdateCheckUtcMs > 0
+            && nowMs - settings.LastUpdateCheckUtcMs < (long)AppUpdater.AutoCheckInterval.TotalMilliseconds)
+            return;
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3), stop.Token);
+            var result = await AppUpdater.CheckForUpdateAsync(stop.Token);
+            if (IsDisposed || stop.IsCancellationRequested || result.ErrorMessage is not null) return;
+            await RunOnUiAsync(() =>
+            {
+                if (IsDisposed) return;
+                settings.LastUpdateCheckUtcMs = clock.GetUtcNow().ToUnixTimeMilliseconds();
+                try { settings.Save(dataDirectory); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                if (!result.UpdateAvailable || result.LatestRelease is not { } latest) return;
+                if (string.Equals(settings.SkippedUpdateVersion, latest.Version.ToString(3), StringComparison.OrdinalIgnoreCase)) return;
+                pendingUpdateResult = result;
+                versionLabel.Text = $"v{ProductVersionLabel} · 有新版";
+                versionLabel.ForeColor = DashboardStyle.Accent;
+                contextTip.SetToolTip(versionLabel, $"发现新版本 v{latest.Version.ToString(3)}，点击查看更新详情。");
+                if (Visible && Enabled && WindowState != FormWindowState.Minimized)
+                    OpenUpdateDialog(result);
+            });
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void OpenUpdateDialog(UpdateCheckResult? initialResult)
+    {
+        if (IsDisposed) return;
+        Action? postCloseAction = null;
+        using var dialog = new UpdateDialog(settings, dataDirectory, initialResult, applyStaged: staged =>
+        {
+            string? processPath = Environment.ProcessPath;
+            if (ReleaseHandoff.TryLocateFormalReleaseContext(processPath, dataDirectory, out string rootDir, out string manifestPath, out _))
+            {
+                string newExe = AppUpdater.ApplyFormalSideBySideUpdate(staged, rootDir, manifestPath);
+                var candidate = new ReleaseCandidate(staged.TargetVersion, newExe, rootDir);
+                postCloseAction = () =>
+                {
+                    if (DirectHandoffRequested?.Invoke(candidate) != true)
+                        (ApplicationExitRequested ?? Close).Invoke();
+                };
+                return;
+            }
+
+            string installDir = Path.GetDirectoryName(processPath)
+                ?? throw new InvalidOperationException("无法确定程序安装目录。");
+            string state = ReleaseHandoff.CaptureWindowState(this);
+            string[] rawArgs = Environment.GetCommandLineArgs().Skip(1).ToArray();
+            string[] relaunchArgs = ReleaseHandoff.BuildHandoffArguments(rawArgs, Environment.ProcessId, state);
+            string scriptPath = AppUpdater.PreparePortableUpdateScript(staged, installDir, Environment.ProcessId, relaunchArgs);
+            AppUpdater.LaunchPortableUpdater(scriptPath);
+            postCloseAction = () => (ApplicationExitRequested ?? Close).Invoke();
+        });
+        dialog.ShowDialog(this);
+        if (dialog.SkippedCurrentRelease)
+        {
+            pendingUpdateResult = null;
+            versionLabel.Text = $"v{ProductVersionLabel}";
+            versionLabel.ForeColor = DashboardStyle.Subtle;
+            contextTip.SetToolTip(versionLabel, "点击检查是否有新版本。");
+        }
+        if (dialog.UpdateApplied && postCloseAction is not null && !IsDisposed)
+            BeginInvoke(postCloseAction);
     }
 }

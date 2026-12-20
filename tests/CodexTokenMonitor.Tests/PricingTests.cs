@@ -15,8 +15,17 @@ internal static class PricingTests
         Check(ApiPricing.Estimate([known with { Reasoning = 99999 }], settings).Usd == cost.Usd, "Reasoning remains an output subset");
         Check(ApiPricing.Estimate([known with { Model = "gpt-6-astra" }, known], settings).Usd == 9.28m, "Mixed models are priced per request");
         var shortContext = known with { Input = 1000, Cached = 500, Output = 100, Reasoning = 20 };
-        Check(ApiPricing.Estimate([shortContext with { Model = "gpt-6.2-astra" }], settings).Usd == .0082m
-            && ApiPricing.Estimate([shortContext with { Model = "gpt-6.2-sol" }], settings).Usd == .00205m, "GPT-6.2 Standard short-context rates");
+        Check(ApiPricing.Estimate([shortContext with { Model = "gpt-6.3-astra" }], settings).Usd == .0082m
+            && ApiPricing.Estimate([shortContext with { Model = "gpt-6.2-astra" }], settings).Usd == .0082m
+            && ApiPricing.Estimate([shortContext with { Model = "gpt-6.2-sol" }], settings).Usd == .00205m, "GPT-6.3 and GPT-6.2 Standard short-context rates");
+        Check(ApiPricing.Estimate([shortContext with { Model = "gemini-helium" }], settings).Usd == .0015375m
+            && ApiPricing.Estimate([shortContext with { Model = "gemini-4-carbon" }], settings).Usd == .0041m, "Gemini Helium and Carbon paid-tier rates");
+        Check(CodexTokenMonitor.Core.AntigravityPaths.NormalizeModelAndEffort("gemini-helium-tiered-high", "Gemini Helium (High)") == ("gemini-helium", "high")
+            && CodexTokenMonitor.Core.AntigravityPaths.NormalizeModelAndEffort("gemini-4-helium-xhigh", null) == ("gemini-helium", "xhigh")
+            && CodexTokenMonitor.Core.AntigravityPaths.NormalizeModelAndEffort("", "Gemini Helium (Medium)") == ("gemini-helium", "medium")
+            && CodexTokenMonitor.Core.AntigravityPaths.NormalizeModelAndEffort("", "Gemini Carbon (High)") == ("gemini-4-carbon", "high")
+            && CodexTokenMonitor.Core.AntigravityPaths.NormalizeModelAndEffort("", "Gemini Neon (High)") == ("gemini-4-neon", "high"),
+            "Antigravity Helium, Carbon and short-label Gemini names normalize to priced base slugs");
         var partial = ApiPricing.Estimate([known, unknown], settings);
         Check(partial.Usd == 1.48m && partial.Unpriced == 1 && partial.UnpricedTokens == 1_100_000 && partial.Display.EndsWith("*"), "Partial coverage is explicit");
         Check(ApiPricing.Estimate([unknown], settings).Display == "未计价", "Unknown model is not zero cost");

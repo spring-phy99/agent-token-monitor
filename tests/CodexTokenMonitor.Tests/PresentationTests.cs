@@ -11,6 +11,9 @@ internal static class PresentationTests
         UsageEntry Entry(string name, int i) => new(name, "thread", null, "主会话", DateTimeOffset.Parse("2026-10-20T00:00:00+08:00").AddHours(i).ToUnixTimeMilliseconds(), name, @"D:\demo", 1000, 800, 100, 20, "逐请求记录");
         var entries = names.Select(Entry).ToArray();
         Check(ModelOrder.Names(entries).SequenceEqual(new[] { "gpt-6.10-sol", "gpt-6.2-sol", "gpt-6-sol", "gpt-5.6-sol", "gpt-5.4", "codex-auto-review", "未知模型" }), "Numeric version order handles 6.10 versus 6.2, with non-model identities last");
+        var latestModels = new[] { "gemini-4-hydrogen", "gemini-helium", "gpt-6.2-astra", "gemini-4-neon", "gpt-6.3-astra", "gemini-4-carbon" }.Select(Entry).ToArray();
+        Check(ModelOrder.Names(latestModels).SequenceEqual(new[] { "gpt-6.3-astra", "gpt-6.2-astra", "gemini-4-carbon", "gemini-4-neon", "gemini-helium", "gemini-4-hydrogen" }),
+            "GPT-6.3 Astra leads GPT-6.2, and Gemini 4 variants order Carbon, Neon, Helium, Hydrogen");
         const string astra = "gpt-6.2-astra", sol = "gpt-6.2-sol";
         (string Model, string Effort)[] history = [
             (sol, "high"), (astra, "max"), (sol, "xhigh"), (astra, "high"), (sol, "ultra"),

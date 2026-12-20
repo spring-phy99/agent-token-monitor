@@ -121,6 +121,9 @@ public sealed class HistorySettings
     public int LiveCapturePort { get; set; } = 49675;
     public bool IncludeAntigravity { get; set; } = true;
     public bool SplitModelByEffort { get; set; }
+    public bool AutoCheckUpdates { get; set; } = true;
+    public string? SkippedUpdateVersion { get; set; }
+    public long LastUpdateCheckUtcMs { get; set; }
     public List<ModelPrice> Prices { get; set; } = [];
     public List<SubscriptionPlan> Subscriptions { get; set; } = [];
     public string? ActiveSubscriptionId { get; set; }
@@ -138,6 +141,9 @@ public sealed class HistorySettings
         LiveCapturePort = LiveCapturePort,
         IncludeAntigravity = IncludeAntigravity,
         SplitModelByEffort = SplitModelByEffort,
+        AutoCheckUpdates = AutoCheckUpdates,
+        SkippedUpdateVersion = SkippedUpdateVersion,
+        LastUpdateCheckUtcMs = LastUpdateCheckUtcMs,
         Prices = [.. Prices],
         Subscriptions = [.. Subscriptions],
         ActiveSubscriptionId = ActiveSubscriptionId,

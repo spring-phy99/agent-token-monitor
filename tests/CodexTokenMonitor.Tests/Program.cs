@@ -82,6 +82,7 @@ internal static class Program
             if (args is ["--history-query"]) { HistoryQueryTests.Run(); return 0; }
             if (args is ["--historical-merge"]) { HistoricalMergeTests.Run(Root); return 0; }
             if (args is ["--tray"]) { TrayTests.Run(Root); return 0; }
+            if (args is ["--updates"]) { UpdateTests.Run(Root); return 0; }
             if (args is ["--release-handoff"]) { TrayTests.RunReleaseHandoff(Root); return 0; }
             if (args is ["--model-charts"]) { ModelChartTests.Run(Root); return 0; }
             if (args is ["--audit-historical-merge", var database, var mergeAudit]) { HistoricalMergeTests.Audit(database, mergeAudit); return 0; }
