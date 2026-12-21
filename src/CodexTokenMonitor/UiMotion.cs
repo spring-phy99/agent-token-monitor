@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
 namespace CodexTokenMonitor;
@@ -375,5 +376,246 @@ internal sealed class UiSpring : IDisposable
         StopTimer(); disposed = true; owner.Disposed -= OwnerDisposed; owner.VisibleChanged -= VisibilityChanged;
         owner.HandleCreated -= BindForm; owner.HandleDestroyed -= HandleDestroyed; owner.ParentChanged -= BindForm;
         if (parentForm is not null) { parentForm.VisibleChanged -= FormVisibilityChanged; parentForm.Resize -= FormVisibilityChanged; }
+    }
+}
+
+// Double-buffered raster crossfade + subtle vertical glide for page and panel switches.
+// Covers the host synchronously during reparent/layout so WinForms never flashes half-built frames,
+// runs on UiMotion's shared high-precision clock, and releases all bitmaps immediately on settle.
+internal sealed class PageTransitionVeil : Control
+{
+    private readonly UiSpring motion;
+    private readonly ImageAttributes oldAttrs = new();
+    private readonly ImageAttributes newAttrs = new();
+    private readonly ColorMatrix oldMatrix = new();
+    private readonly ColorMatrix newMatrix = new();
+    private Bitmap? oldFrame, newFrame;
+    private Control? watchedHost;
+    private Rectangle capturedBounds;
+    private Color backdropColor = DashboardStyle.Canvas;
+    private double elapsed, duration = 0.22;
+    private int slidePx;
+
+    internal bool Running => motion.Running;
+
+    public PageTransitionVeil()
+    {
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        TabStop = false;
+        Visible = false;
+        Dock = DockStyle.None;
+        motion = new(this, (seconds, immediate) =>
+        {
+            if (immediate || oldFrame is null || newFrame is null)
+            {
+                ClearAndHide();
+                return false;
+            }
+            elapsed += seconds;
+            if (elapsed >= duration)
+            {
+                ClearAndHide();
+                return false;
+            }
+            Invalidate();
+            return true;
+        }, hasPendingPresentation: () => Visible || oldFrame is not null || newFrame is not null);
+    }
+
+    internal void RunTransition(Control host, Func<Control?> resolveCurrent, Action applySwitch, Func<Control?> resolveTarget,
+        double durationSeconds = 0.22, float slideDip = 8f, Color? backdrop = null)
+    {
+        var area = host.DisplayRectangle;
+        if (IsDisposed || !UiMotion.Allowed || !host.IsHandleCreated || !host.Visible || area.Width <= 4 || area.Height <= 4)
+        {
+            Finish();
+            applySwitch();
+            return;
+        }
+        Bitmap? capturedOld = null;
+        try
+        {
+            if (Visible && oldFrame is not null && Size == area.Size)
+            {
+                capturedOld = new Bitmap(area.Width, area.Height);
+                DrawToBitmap(capturedOld, new Rectangle(Point.Empty, area.Size));
+            }
+            else if (resolveCurrent() is { Visible: true } current && current.ClientSize.Width > 0 && current.ClientSize.Height > 0)
+            {
+                capturedOld = CaptureInto(current, area, backdrop ?? DashboardStyle.Canvas);
+            }
+        }
+        catch
+        {
+            capturedOld?.Dispose();
+            capturedOld = null;
+        }
+
+        if (capturedOld is null)
+        {
+            Finish();
+            applySwitch();
+            return;
+        }
+
+        // Stop any prior timer before swapping frames; do not hide so coverage stays seamless.
+        motion.Finish();
+        ClearFrames();
+        BindHost(host);
+        oldFrame = capturedOld;
+        capturedBounds = area;
+        backdropColor = backdrop ?? DashboardStyle.Canvas;
+        elapsed = 0;
+        duration = Math.Max(0.06, durationSeconds);
+        slidePx = LogicalToDeviceUnits((int)Math.Round(slideDip));
+        Bounds = area;
+        Visible = true;
+        BringToFront();
+        Update();
+
+        host.SuspendLayout();
+        try { applySwitch(); }
+        finally { host.ResumeLayout(true); }
+
+        if (IsDisposed || host.IsDisposed || !Visible || !UiMotion.Allowed || host.DisplayRectangle != capturedBounds)
+        {
+            Finish();
+            return;
+        }
+
+        Bitmap? capturedNew = null;
+        try
+        {
+            if (resolveTarget() is { Visible: true } target && target.ClientSize.Width > 0 && target.ClientSize.Height > 0)
+                capturedNew = CaptureInto(target, area, backdropColor);
+        }
+        catch
+        {
+            capturedNew?.Dispose();
+            capturedNew = null;
+        }
+
+        if (capturedNew is null)
+        {
+            Finish();
+            return;
+        }
+
+        newFrame = capturedNew;
+        Bounds = area;
+        BringToFront();
+        motion.Start(true);
+    }
+
+    internal void Finish()
+    {
+        if (IsDisposed) return;
+        motion.Finish();
+        ClearAndHide();
+    }
+
+    private void BindHost(Control host)
+    {
+        if (ReferenceEquals(watchedHost, host)) return;
+        if (watchedHost is not null) watchedHost.SizeChanged -= OnHostResized;
+        watchedHost = host;
+        if (Parent != host) host.Controls.Add(this);
+        host.SizeChanged += OnHostResized;
+    }
+
+    private void OnHostResized(object? sender, EventArgs e)
+    {
+        if (Visible && watchedHost is not null && watchedHost.DisplayRectangle != capturedBounds)
+            Finish();
+    }
+
+    private static Bitmap CaptureInto(Control source, Rectangle area, Color fill)
+    {
+        var result = new Bitmap(area.Width, area.Height);
+        if (source.Bounds == area && source.ClientSize == area.Size)
+        {
+            source.DrawToBitmap(result, new Rectangle(Point.Empty, area.Size));
+            return result;
+        }
+        using var g = Graphics.FromImage(result);
+        g.Clear(fill);
+        using var raw = new Bitmap(source.Width, source.Height);
+        source.DrawToBitmap(raw, new Rectangle(Point.Empty, source.Size));
+        g.DrawImageUnscaled(raw, source.Left - area.Left, source.Top - area.Top);
+        return result;
+    }
+
+    private void ClearFrames()
+    {
+        oldFrame?.Dispose(); oldFrame = null;
+        newFrame?.Dispose(); newFrame = null;
+    }
+
+    private void ClearAndHide()
+    {
+        ClearFrames();
+        if (!IsDisposed && Visible) Visible = false;
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        Finish();
+        base.OnMouseDown(e);
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        Finish();
+        base.OnMouseWheel(e);
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs pevent) { }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(backdropColor);
+        if (oldFrame is null) return;
+        double t = newFrame is null ? 0.0 : Math.Clamp(elapsed / duration, 0.0, 1.0);
+        double ease = FeelCurves.EaseOutCubic(t);
+        float oldAlpha = newFrame is null ? 1f : (float)Math.Clamp(1.0 - FeelCurves.EaseOutCubic(Math.Min(1.0, t / 0.72)), 0.0, 1.0);
+        float newAlpha = newFrame is null ? 0f : (float)Math.Clamp(ease, 0.0, 1.0);
+
+        if (oldAlpha > 0.01f)
+        {
+            int dy = -(int)Math.Round(slidePx * 0.4 * ease);
+            if (oldAlpha >= 0.995f)
+            {
+                g.DrawImageUnscaled(oldFrame, 0, dy);
+            }
+            else
+            {
+                oldMatrix.Matrix33 = oldAlpha;
+                oldAttrs.SetColorMatrix(oldMatrix);
+                g.DrawImage(oldFrame, new Rectangle(0, dy, oldFrame.Width, oldFrame.Height),
+                    0, 0, oldFrame.Width, oldFrame.Height, GraphicsUnit.Pixel, oldAttrs);
+            }
+        }
+        if (newFrame is not null && newAlpha > 0.01f)
+        {
+            int dy = (int)Math.Round(slidePx * (1.0 - ease));
+            newMatrix.Matrix33 = newAlpha;
+            newAttrs.SetColorMatrix(newMatrix);
+            g.DrawImage(newFrame, new Rectangle(0, dy, newFrame.Width, newFrame.Height),
+                0, 0, newFrame.Width, newFrame.Height, GraphicsUnit.Pixel, newAttrs);
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            if (watchedHost is not null) { watchedHost.SizeChanged -= OnHostResized; watchedHost = null; }
+            motion.Dispose();
+            ClearFrames();
+            oldAttrs.Dispose();
+            newAttrs.Dispose();
+        }
+        base.Dispose(disposing);
     }
 }

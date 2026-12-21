@@ -48,6 +48,8 @@ internal sealed class UsageDashboard : ThemedForm
     private Action? resetFiltersAction;
     private readonly ProgressBar progress = new() { Dock = DockStyle.Fill, Height = 3, Visible = false, Style = ProgressBarStyle.Continuous };
     private readonly FeelToast toast = new();
+    private readonly PageTransitionVeil pageVeil = new();
+    private readonly PageTransitionVeil tableVeil = new();
     private readonly MetricsStrip metrics = new() { Professional = true };
     private readonly UsageInspector inspector = new();
     private readonly FlowLayoutPanel recentProjects = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = Padding.Empty, Padding = new Padding(0, 8, 0, 0) };
@@ -147,7 +149,7 @@ internal sealed class UsageDashboard : ThemedForm
         subscription.AccessibleName = "会员回本设置";
         subscription.Click += (_, _) => OpenSubscriptionDialog();
         theme.AccessibleName = "切换深浅主题";
-        theme.Click += (_, _) => { settings.DarkMode = !settings.DarkMode; settings.Save(dataDirectory); ThemeService.Configure(settings.DarkMode); };
+        theme.Click += (_, _) => { pageVeil.Finish(); tableVeil.Finish(); settings.DarkMode = !settings.DarkMode; settings.Save(dataDirectory); ThemeService.Configure(settings.DarkMode); };
         checkUpdates.AccessibleName = "检查更新";
         checkUpdates.Click += (_, _) => OpenUpdateDialog(initialResult: null);
         live.Click += async (_, _) => { using var dialog = new LiveCaptureDialog(dataDirectory, settings); dialog.ShowDialog(this); await ReloadAsync(); };
@@ -413,6 +415,7 @@ internal sealed class UsageDashboard : ThemedForm
         chartOptionsButton.MinimumSize = new Size(0, 30);
         chartOptionsButton.Height = 30;
         chartOptionsButton.Padding = new Padding(8, 2, 8, 2);
+        chartOptionsButton.WidthReferenceText = "图表选项";
         var composition = new ModernCheckBox { Text = "用量构成", Checked = true, AutoSize = true };
         var chartFlyout = new DashboardOptionsFlyout(this, chartOptionsButton);
         chartFlyout.Controls.AddRange([composition, cumulative, cumulativeCost, foldIdle, includeChildren]);
@@ -447,7 +450,7 @@ internal sealed class UsageDashboard : ThemedForm
         }
         chartLayout.Controls.Add(chartTools, 0, 1);
         projectView.SelectedIndexChanged += (_, _) => UpdateTrend();
-        modelView.SelectedIndexChanged += (_, _) => { bool multiModel = modelView.SelectedIndex != 2; onlyMajorModels.Visible = tabs.SelectedIndex == 2 && multiModel; onlyMajorModels.Enabled = chartModelsButton.Enabled = multiModel; UpdateTrend(); };
+        modelView.SelectedIndexChanged += (_, _) => { bool multiModel = modelView.SelectedIndex != 2; onlyMajorModels.Visible = tabs.SelectedIndex == 2; onlyMajorModels.Enabled = chartModelsButton.Enabled = multiModel; UpdateTrend(); };
         cumulative.CheckedChanged += (_, _) => trend.Cumulative = cumulative.Checked;
         cumulativeCost.CheckedChanged += (_, _) => trend.CumulativeCost = cumulativeCost.Checked;
         trend.Cumulative = cumulative.Checked;
@@ -492,6 +495,9 @@ internal sealed class UsageDashboard : ThemedForm
         var homeSegmentFont = Presentation.TextFont(8.25f);
         homeRangeSeg.Font = homeToolsSeg.Font = homeSegmentFont;
         Disposed += (_, _) => homeSegmentFont.Dispose();
+        int MoreFiltersFixedWidth() => Math.Max(LogicalToDeviceUnits(92),
+            Math.Max(TextRenderer.MeasureText("日期与筛选", moreFiltersButton.Font).Width,
+                TextRenderer.MeasureText("筛选 · 已选", moreFiltersButton.Font).Width) + LogicalToDeviceUnits(20));
         void SyncHomeHosts()
         {
             var actionHost = viewingHome ? homeRefreshHost : actions;
@@ -520,7 +526,7 @@ internal sealed class UsageDashboard : ThemedForm
                 ((FluentButton)export).Symbol = AppSymbol.Export;
                 refresh.Padding = export.Padding = new Padding(34, 4, 12, 4);
                 resetButton.Width = 66;
-                moreFiltersButton.Width = 92;
+                moreFiltersButton.Width = MoreFiltersFixedWidth();
                 exactNumbers.Margin = new Padding(8, 2, 0, 0);
                 detailColumns.Margin = new Padding(12, 2, 0, 0);
             }
@@ -554,7 +560,7 @@ internal sealed class UsageDashboard : ThemedForm
             refresh.AutoSize = export.AutoSize = !tight;
             if (tight) { refresh.Width = refresh.MinimumSize.Width; export.Width = export.MinimumSize.Width; }
             resetButton.Width = TextRenderer.MeasureText(resetButton.Text, resetButton.Font).Width + 24;
-            moreFiltersButton.Width = Math.Max(78, TextRenderer.MeasureText("日期与筛选", moreFiltersButton.Font).Width + 16);
+            moreFiltersButton.Width = MoreFiltersFixedWidth();
             int fixedWidth = dailyHeading.PreferredWidth + resetButton.Width + moreFiltersButton.Width
                 + dataToggles.PreferredSize.Width + 42;
             int flex = Math.Max(290, width - fixedWidth);
@@ -620,10 +626,32 @@ internal sealed class UsageDashboard : ThemedForm
             SyncRecentProjectSelection();
             if (layout.Visible) adaptHeight?.Invoke();
         }
+        Control CurrentPageSurface() => viewingHome ? homeLayout : viewingQuota ? quotaLayout : layout;
         openDailyDetails = () =>
         {
-            SetPageVisibility(homeVisible: false, quotaVisible: false);
-            if (tabs.SelectedIndex != 0) { sceneChangeRequested = true; tabs.SelectedIndex = 0; }
+            if (viewingHome || viewingQuota)
+            {
+                tableVeil.Finish();
+                pageVeil.RunTransition(pageHost, CurrentPageSurface, () =>
+                {
+                    SetPageVisibility(homeVisible: false, quotaVisible: false);
+                    if (tabs.SelectedIndex != 0) { sceneChangeRequested = true; tabs.SelectedIndex = 0; }
+                    else
+                    {
+                        UpdateNavigation();
+                        EnsureCurrentTab();
+                    }
+                }, CurrentPageSurface, durationSeconds: 0.22, slideDip: 8f, backdrop: DashboardStyle.Canvas);
+                return;
+            }
+            if (tabs.SelectedIndex != 0)
+            {
+                tableVeil.RunTransition(tableIsland, () => tableLayout, () =>
+                {
+                    sceneChangeRequested = true;
+                    tabs.SelectedIndex = 0;
+                }, () => tableLayout, durationSeconds: 0.19, slideDip: 6f, backdrop: DashboardStyle.Surface);
+            }
             else
             {
                 UpdateNavigation();
@@ -634,19 +662,51 @@ internal sealed class UsageDashboard : ThemedForm
         {
             if (index == QuotaPageIndex)
             {
-                SetPageVisibility(homeVisible: false, quotaVisible: true);
-                UpdateNavigation();
+                if (viewingQuota) { UpdateNavigation(); return; }
+                tableVeil.Finish();
+                pageVeil.RunTransition(pageHost, CurrentPageSurface, () =>
+                {
+                    SetPageVisibility(homeVisible: false, quotaVisible: true);
+                    UpdateNavigation();
+                }, CurrentPageSurface, durationSeconds: 0.22, slideDip: 8f, backdrop: DashboardStyle.Canvas);
                 return;
             }
             if (index == 0)
             {
-                SetPageVisibility(homeVisible: true, quotaVisible: false);
-                if (tabs.SelectedIndex != 0) tabs.SelectedIndex = 0;
-                else UpdateNavigation();
+                if (viewingHome)
+                {
+                    if (tabs.SelectedIndex != 0) tabs.SelectedIndex = 0;
+                    else UpdateNavigation();
+                    return;
+                }
+                tableVeil.Finish();
+                pageVeil.RunTransition(pageHost, CurrentPageSurface, () =>
+                {
+                    SetPageVisibility(homeVisible: true, quotaVisible: false);
+                    if (tabs.SelectedIndex != 0) tabs.SelectedIndex = 0;
+                    else UpdateNavigation();
+                }, CurrentPageSurface, durationSeconds: 0.22, slideDip: 8f, backdrop: DashboardStyle.Canvas);
                 return;
             }
-            SetPageVisibility(homeVisible: false, quotaVisible: false);
-            if (tabs.SelectedIndex != index) { sceneChangeRequested = true; tabs.SelectedIndex = index; }
+            if (viewingHome || viewingQuota)
+            {
+                tableVeil.Finish();
+                pageVeil.RunTransition(pageHost, CurrentPageSurface, () =>
+                {
+                    SetPageVisibility(homeVisible: false, quotaVisible: false);
+                    if (tabs.SelectedIndex != index) { sceneChangeRequested = true; tabs.SelectedIndex = index; }
+                    else UpdateNavigation();
+                }, CurrentPageSurface, durationSeconds: 0.22, slideDip: 8f, backdrop: DashboardStyle.Canvas);
+                return;
+            }
+            if (tabs.SelectedIndex != index)
+            {
+                tableVeil.RunTransition(tableIsland, () => tableLayout, () =>
+                {
+                    sceneChangeRequested = true;
+                    tabs.SelectedIndex = index;
+                }, () => tableLayout, durationSeconds: 0.19, slideDip: 6f, backdrop: DashboardStyle.Surface);
+            }
             else UpdateNavigation();
         };
         backToHomeButton.Click += (_, _) => navigateToPage(0);
@@ -689,6 +749,8 @@ internal sealed class UsageDashboard : ThemedForm
                 projects.Width = Math.Min(Dip(190), filtersWidth * 28 / 100);
                 models.Width = Math.Min(Dip(160), filtersWidth * 24 / 100);
                 searchFrame.Width = Math.Min(Dip(180), filtersWidth * 27 / 100);
+                // Keep a steady heading slot width so the tool switcher stays at a fixed X position across analysis pages.
+                headingText.MinimumSize = new Size(Math.Max(Dip(136), TextRenderer.MeasureText("会话与子任务", headingText.Font).Width + Dip(4)), 0);
                 headingRow.MinimumSize = new Size(0, Math.Max(headingText.PreferredSize.Height,
                     Math.Max(tools.PreferredSize.Height + tools.Margin.Vertical,
                         backToHomeButton.PreferredSize.Height + backToHomeButton.Margin.Vertical)));
@@ -712,7 +774,8 @@ internal sealed class UsageDashboard : ThemedForm
                 UpdateFilterActionStates();
                 projectView.Visible = tabs.SelectedIndex == 1;
                 splitEffort.Visible = tabs.SelectedIndex == 2;
-                onlyMajorModels.Visible = tabs.SelectedIndex == 2 && modelView.SelectedIndex != 2;
+                onlyMajorModels.Visible = tabs.SelectedIndex == 2;
+                onlyMajorModels.Enabled = chartModelsButton.Enabled = modelView.SelectedIndex != 2;
                 includeChildren.Visible = tabs.SelectedIndex == 3;
                 granularity.Width = granularity.FittedCaptionWidth();
 
@@ -953,7 +1016,7 @@ internal sealed class UsageDashboard : ThemedForm
         timer.Tick += async (_, _) => await RefreshTickAsync();
         FormClosed += (_, _) =>
         {
-            stop.Cancel(); queryCancellation?.Cancel(); trendCancellation?.Cancel(); timer.Dispose(); menu.Dispose(); contextTip.Dispose();
+            stop.Cancel(); queryCancellation?.Cancel(); trendCancellation?.Cancel(); timer.Dispose(); menu.Dispose(); contextTip.Dispose(); pageVeil.Dispose(); tableVeil.Dispose();
             // Prevent WinForms DataGridView Fill-column resize re-entrancy during disposal.
             foreach (var g in new[] { dailyGrid, projectGrid, modelGrid, sessionGrid })
                 if (!g.IsDisposed) g.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
@@ -1086,8 +1149,15 @@ internal sealed class UsageDashboard : ThemedForm
         var plans = SubscriptionTracker.ActivePlansForView(settings, CurrentToolFilter, asOf: DateOnly.FromDateTime(ShanghaiToday()));
         return plans.Length > 0 ? plans[0] : null;
     }
+    private SubscriptionPlan? AnyConfiguredPrimaryPlan()
+    {
+        var plans = SubscriptionTracker.ActivePlansForView(settings, null, asOf: DateOnly.FromDateTime(ShanghaiToday()));
+        return plans.Length > 0 ? plans[0] : null;
+    }
     private SubscriptionCycleReference? CurrentViewPreviousCycle() =>
         SubscriptionTracker.LatestCompletedCycle(settings, CurrentToolFilter, DateOnly.FromDateTime(ShanghaiToday()));
+    private SubscriptionCycleReference? AnyConfiguredPreviousCycle() =>
+        SubscriptionTracker.LatestCompletedCycle(settings, null, DateOnly.FromDateTime(ShanghaiToday()));
     private void SyncHomeControls()
     {
         bool wasBinding = binding;
@@ -1118,8 +1188,9 @@ internal sealed class UsageDashboard : ThemedForm
     }
     private void SyncSubscriptionRangeOption()
     {
-        bool hasPlan = CurrentViewPrimaryPlan() is not null;
-        bool hasPrev = CurrentViewPreviousCycle() is not null;
+        // Keep date presets identical across All Tools / Codex / Antigravity so top-bar options and positions never jump.
+        bool hasPlan = AnyConfiguredPrimaryPlan() is not null;
+        bool hasPrev = AnyConfiguredPreviousCycle() is not null;
         int curIdx = range.Items.IndexOf(SubscriptionRangeLabel);
         int prevIdx = range.Items.IndexOf(PreviousSubscriptionRangeLabel);
         bool wasBinding = binding;
@@ -1235,7 +1306,7 @@ internal sealed class UsageDashboard : ThemedForm
                 first.Value = minDayNum == int.MaxValue ? day : DateOnly.FromDayNumber(minDayNum).ToDateTime(TimeOnly.MinValue);
                 last.Value = day;
             }
-            else if (preset == SubscriptionRangeLabel && CurrentViewPrimaryPlan() is { } activePlan)
+            else if (preset == SubscriptionRangeLabel && (CurrentViewPrimaryPlan() ?? AnyConfiguredPrimaryPlan()) is { } activePlan)
             {
                 var todayDate = DateOnly.FromDateTime(day);
                 var cycle = SubscriptionTracker.CurrentCycle(activePlan, todayDate);
@@ -1244,7 +1315,7 @@ internal sealed class UsageDashboard : ThemedForm
                 first.Value = pricing.EffectiveStart.ToDateTime(TimeOnly.MinValue);
                 last.Value = endDate.ToDateTime(TimeOnly.MinValue);
             }
-            else if (preset == PreviousSubscriptionRangeLabel && CurrentViewPreviousCycle() is { } previousCycle)
+            else if (preset == PreviousSubscriptionRangeLabel && (CurrentViewPreviousCycle() ?? AnyConfiguredPreviousCycle()) is { } previousCycle)
             {
                 first.Value = previousCycle.EffectiveStart.ToDateTime(TimeOnly.MinValue);
                 last.Value = previousCycle.End.ToDateTime(TimeOnly.MinValue);
