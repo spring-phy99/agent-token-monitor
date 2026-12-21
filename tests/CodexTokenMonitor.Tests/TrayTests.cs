@@ -66,7 +66,7 @@ internal static class TrayTests
             Check(metrics.Totals.Requests == 1, "The dashboard initially imports its fixture once");
             icon = Identity(context.TrayIcon);
             int nativeIconResult = Shell_NotifyIconGetRect(ref icon, out _);
-            Check(context.TrayIcon.Text == "Codex Token Monitor" && nativeIconResult == 0, $"Windows Shell actually registered the named tray icon (HRESULT 0x{nativeIconResult:X8}; requires a normal interactive desktop)");
+            Check(context.TrayIcon.Text == "Agent Token Monitor" && nativeIconResult == 0, $"Windows Shell actually registered the named tray icon (HRESULT 0x{nativeIconResult:X8}; requires a normal interactive desktop)");
             dashboard.WindowState = FormWindowState.Maximized; Application.DoEvents();
             context.RestoreMainWindow();
             Check(dashboard.WindowState == FormWindowState.Maximized, "Activating an already-visible maximized window preserves its state");

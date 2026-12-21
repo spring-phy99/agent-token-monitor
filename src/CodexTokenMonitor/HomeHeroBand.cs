@@ -17,7 +17,7 @@ internal sealed class HomeHeroBand : HomeOverviewCard
     private readonly Font unit = Presentation.TextFont(11f);
     private HomeOverviewData? data;
     private string tierTip = "";
-    private Rectangle tierArea, costArea, periodArea;
+    private Rectangle tierArea, costArea;
 
     internal event Action? SubscriptionRequested;
 
@@ -30,9 +30,9 @@ internal sealed class HomeHeroBand : HomeOverviewCard
     internal void SetData(HomeOverviewData value)
     {
         data = value;
-        tierTip = value.SpeedTiers.Describe();
+        tierTip = BuildCompactTierTip(value.SpeedTiers);
         AccessibleDescription = $"{value.PeriodCaption}，总 Token {value.PeriodTotals.Total:N0}，费用 {CostText(value)}，"
-            + $"缓存命中率 {Percentage(value.PeriodTotals.CachePercent)}，模型请求 {value.PeriodTotals.Requests:N0} 次。\n{tierTip}";
+            + $"缓存命中率 {Percentage(value.PeriodTotals.CachePercent)}，模型请求 {value.PeriodTotals.Requests:N0} 次。\n{value.SpeedTiers.Describe()}";
         int count = Math.Max(1, value.Subscriptions.Length);
         while (badges.Count < count)
         {
@@ -160,7 +160,6 @@ internal sealed class HomeHeroBand : HomeOverviewCard
             if (WidthOf(caption) + padding > r.Width) caption = range;
         }
         var pill = new Rectangle(r.X, r.Y, Math.Min(r.Width, WidthOf(caption) + padding), h);
-        periodArea = pill;
         using var pillPath = FluentGeometry.Rounded(pill, h / 2f);
         using var fill = new SolidBrush(DashboardStyle.AccentTint);
         g.FillPath(fill, pillPath);
@@ -280,16 +279,23 @@ internal sealed class HomeHeroBand : HomeOverviewCard
         TextLine(g, $"标准 {tiers.StandardRequestShare}", small, DashboardStyle.Accent, captions, TextFormatFlags.Right);
     }
 
+    private static string BuildCompactTierTip(SpeedTierSummary tiers)
+    {
+        if (tiers.Fast.Requests == 0) return "";
+        string line1 = $"Fast {tiers.Fast.Requests:N0} 次（{tiers.FastRequestShare}） · 标准 {tiers.EstimatedStandard.Requests:N0} 次";
+        if (tiers.PricedFast == 0) return line1;
+        return $"{line1}\nFast 加价约 ${tiers.PremiumUsd:N2}（详看统计详情）";
+    }
+
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
         string tip = "";
         if (tierArea.Contains(e.Location)) tip = tierTip;
-        else if (data is { } d)
+        else if (data is { PeriodTotals.Requests: > 0 } d && costArea.Contains(e.Location)
+            && (d.PeriodCost.Unpriced > 0 || d.PeriodCost.ReferencePriced > 0))
         {
-            if (periodArea.Contains(e.Location)) tip = d.PeriodCaption;
-            else if (costArea.Contains(e.Location)) tip = d.PeriodTotals.Requests > 0
-                ? Presentation.CostTip(d.PeriodCost) : "当前范围无本地请求记录";
+            tip = $"已计价 {d.PeriodCost.Priced:N0} 次 · 未计价 {d.PeriodCost.Unpriced:N0} 次";
         }
         tips.SetToolTip(this, tip);
     }

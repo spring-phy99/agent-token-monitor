@@ -79,7 +79,7 @@ function Test-NormalStartup {
         } while ($process.MainWindowHandle -eq [IntPtr]::Zero -and $startup.Elapsed.TotalSeconds -lt 15)
         if ($process.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Normal window was not created within 15 seconds.' }
         $startup.Stop()
-        if ($process.MainWindowTitle -ne 'Codex Token Monitor · 单会话用量') { throw 'Unexpected main window title.' }
+        if ($process.MainWindowTitle -ne 'Agent Token Monitor · 单会话用量') { throw 'Unexpected main window title.' }
         $verifiedFormHandle = $process.MainWindowHandle
 
         Start-Sleep -Seconds 2

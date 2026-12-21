@@ -59,7 +59,7 @@ internal sealed class MainWindow : ThemedForm
         requestedHome = home ?? SessionCatalog.DefaultHome;
         requestedAntigravityHome = antigravityHome;
         requestedLogs = logs ?? [];
-        Text = "Codex Token Monitor · 单会话用量";
+        Text = "Agent Token Monitor · 单会话用量";
         Font = Presentation.TextFont(9); BackColor = DashboardStyle.Ground; ForeColor = DashboardStyle.Ink;
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1280, 860);

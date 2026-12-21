@@ -449,7 +449,7 @@ internal sealed class RailBrand : Control
     {
         e.Graphics.Clear(BackColor); e.Graphics.DrawIcon(AppBranding.WindowIcon, new Rectangle(5, 5, 25, 25));
         using var title = new Font("Segoe UI", 12, FontStyle.Bold); using var caption = new Font("Segoe UI", 7.5f);
-        TextRenderer.DrawText(e.Graphics, "Codex", title, new Point(37, 0), DashboardStyle.Ink);
+        TextRenderer.DrawText(e.Graphics, "Agent", title, new Point(37, 0), DashboardStyle.Ink);
         TextRenderer.DrawText(e.Graphics, "Token Monitor", caption, new Point(38, 23), DashboardStyle.Muted);
     }
 }

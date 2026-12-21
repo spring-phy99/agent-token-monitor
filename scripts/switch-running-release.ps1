@@ -51,7 +51,7 @@ public static class MonitorReleaseWindow {
             return args;
         } finally { LocalFree(ptr); }
     }
-    public static IntPtr Find(uint pid, string title) {
+    public static IntPtr Find(uint pid, string[] titles) {
         var found=IntPtr.Zero;
         EnumWindows(delegate(IntPtr h, IntPtr unused) {
             uint owner;
@@ -59,9 +59,11 @@ public static class MonitorReleaseWindow {
             if (owner != pid) return true;
             var text = new StringBuilder(256);
             GetWindowText(h, text, text.Capacity);
-            if (text.ToString() != title) return true;
-            found=h;
-            return false;
+            string current = text.ToString();
+            foreach (string candidate in titles) {
+                if (current == candidate) { found=h; return false; }
+            }
+            return true;
         }, IntPtr.Zero);
         return found;
     }
@@ -97,7 +99,7 @@ function Read-InteractiveScope([string[]]$tokens, [string]$directory) {
     return $mode
 }
 
-function Start-MonitorWindow([string]$exe, [string]$arguments, [string]$title, [string]$state) {
+function Start-MonitorWindow([string]$exe, [string]$arguments, [string[]]$titles, [string]$state) {
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = $exe
     $start.Arguments = $arguments
@@ -108,7 +110,7 @@ function Start-MonitorWindow([string]$exe, [string]$arguments, [string]$title, [
         $deadline = [DateTime]::UtcNow.AddSeconds(30)
         do {
             if ($app.HasExited) { throw "The new window exited before it was ready ($($app.ExitCode))." }
-            $handle = [MonitorReleaseWindow]::Find($app.Id, $title)
+            $handle = [MonitorReleaseWindow]::Find($app.Id, $titles)
             if ($handle -ne [IntPtr]::Zero -and [MonitorReleaseWindow]::IsWindowVisible($handle)) { break }
             Start-Sleep -Milliseconds 150
         } while ([DateTime]::UtcNow -lt $deadline)
@@ -128,7 +130,11 @@ function Start-MonitorWindow([string]$exe, [string]$arguments, [string]$title, [
 $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
 $folderPattern = '^' + [regex]::Escape($artifacts) + '\\preview-(\d+\.\d+\.\d+)\\CodexTokenMonitor\.exe$'
 $windows = Get-CimInstance Win32_Process -Filter "Name='CodexTokenMonitor.exe' AND SessionId=$session" -ErrorAction Stop
-$titles = @{dashboard='Codex Token Monitor · 每日用量'; session='Codex Token Monitor · 单会话用量'; speed='Codex / AG 速度'}
+$titles = @{
+    dashboard = @('Agent Token Monitor · 每日用量', 'Codex Token Monitor · 每日用量')
+    session   = @('Agent Token Monitor · 单会话用量', 'Codex Token Monitor · 单会话用量')
+    speed     = @('Codex / AG 速度')
+}
 $switched = 0
 foreach ($entry in $windows) {
     if (!$entry.CommandLine -or $entry.ExecutablePath -notmatch $folderPattern) { continue }

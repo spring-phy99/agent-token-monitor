@@ -31,7 +31,7 @@ internal sealed class DashboardApplicationContext : ApplicationContext
         TrayIcon = new NotifyIcon(components)
         {
             Icon = AppBranding.TrayIcon,
-            Text = dashboard.Text.Contains("双风格预览", StringComparison.Ordinal) ? "Codex Token Monitor · 0.9 预览" : "Codex Token Monitor",
+            Text = dashboard.Text.Contains("双风格预览", StringComparison.Ordinal) ? "Agent Token Monitor · 0.9 预览" : "Agent Token Monitor",
             ContextMenuStrip = menu,
             Visible = true
         };

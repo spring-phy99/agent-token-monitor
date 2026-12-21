@@ -116,7 +116,7 @@ internal sealed class UsageDashboard : ThemedForm
         settings = HistorySettings.Load(dataDirectory);
         if (DashboardStyle.IsDark != settings.DarkMode) ThemeService.Configure(settings.DarkMode);
         Font = Presentation.TextFont(9.5f); ForeColor = DashboardStyle.Ink; BackColor = DashboardStyle.Ground;
-        Text = "Codex Token Monitor · 每日用量"; StartPosition = FormStartPosition.CenterScreen;
+        Text = "Agent Token Monitor · 每日用量"; StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1440, 940); MinimumSize = new Size(1060, 720); AutoScaleMode = AutoScaleMode.Dpi;
         var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
         Size = new Size(Math.Min(Width, area.Width - 30), Math.Min(Height, area.Height - 30));
@@ -146,12 +146,10 @@ internal sealed class UsageDashboard : ThemedForm
         sessionsNav.AccessibleName = "导航：会话与子任务";
         subscription.AccessibleName = "会员回本设置";
         subscription.Click += (_, _) => OpenSubscriptionDialog();
-        contextTip.SetToolTip(subscription, "配置会员充值金额与计费周期，查看本周期 Token 估算价值与回本倍数。");
         theme.AccessibleName = "切换深浅主题";
         theme.Click += (_, _) => { settings.DarkMode = !settings.DarkMode; settings.Save(dataDirectory); ThemeService.Configure(settings.DarkMode); };
         checkUpdates.AccessibleName = "检查更新";
         checkUpdates.Click += (_, _) => OpenUpdateDialog(initialResult: null);
-        contextTip.SetToolTip(checkUpdates, "连接 GitHub Releases 检查是否有新版本，可选择自动下载更新。");
         live.Click += async (_, _) => { using var dialog = new LiveCaptureDialog(dataDirectory, settings); dialog.ShowDialog(this); await ReloadAsync(); };
         var settingsButton = DashboardStyle.Button("更多工具");
         var settingsGroup = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = Padding.Empty, Visible = false };
@@ -173,7 +171,6 @@ internal sealed class UsageDashboard : ThemedForm
         };
         utilities.Controls.AddRange([speed, subscription, statisticsDetails, settingsGroup, settingsButton]);
         versionLabel = new Label { Text = $"v{ProductVersionLabel}", ForeColor = DashboardStyle.Subtle, AutoSize = true, Font = Presentation.TextFont(8), Margin = new Padding(4, 7, 0, 0), Cursor = Cursors.Hand, AccessibleName = "版本与检查更新" };
-        contextTip.SetToolTip(versionLabel, "点击检查是否有新版本。");
         versionLabel.Click += (_, _) => OpenUpdateDialog(pendingUpdateResult is { UpdateAvailable: true } ? pendingUpdateResult : null);
         utilities.Controls.Add(versionLabel);
         sidebar.Controls.Add(utilities, 0, 3); shell.Controls.Add(sidebar, 0, 0);
@@ -293,10 +290,8 @@ internal sealed class UsageDashboard : ThemedForm
         quotaPage = new QuotaHistoryPage(ReadQuotaPageAsync) { Dock = DockStyle.Fill, Margin = Padding.Empty };
         quotaLayout.Controls.Add(quotaHeader, 0, 0);
         quotaLayout.Controls.Add(quotaPage, 0, 1);
-        contextTip.SetToolTip(refreshQuota, "重新读取本地 Codex 额度记录。");
         refreshQuota.Click += async (_, _) => await RefreshQuotaByUserAsync();
         tools.Items.AddRange(["全部工具", "Codex", "Antigravity"]); tools.SelectedIndex = 0; tools.Margin = new Padding(14, 1, 0, 0);
-        contextTip.SetToolTip(tools, "切换查看全部工具、仅 Codex 或仅 Antigravity 的历史用量与费用估算。");
         backToHomeButton.AccessibleName = "返回用量总览主页";
         backToHomeButton.Height = 30;
         backToHomeButton.Margin = new Padding(0, 3, 10, 0);
@@ -347,8 +342,6 @@ internal sealed class UsageDashboard : ThemedForm
         var today = ShanghaiToday(); first.Value = today.AddDays(-29); last.Value = today;
         range.Width = 148; first.Width = last.Width = 132; projects.Width = 205; models.Width = 168; search.Width = 180;
         sources.Items.AddRange(["全部来源", "会话日志", "实时补采"]); sources.SelectedIndex = 0;
-        contextTip.SetToolTip(sources, "会话日志：本机保留的日志记录。\n实时补采：本机接收到的完成记录。\n按响应证据合并；无法确定重叠的观测在统计详情中单列。");
-        contextTip.SetToolTip(agents, "主会话与子智能体均统计自身用量。\n自动审查包含 Guardian 自动审批。\n未识别：补采记录没有足够角色信息。");
         resetButton.AccessibleName = "清除筛选"; resetButton.Height = 34;
         resetButton.AutoSize = false; resetButton.Width = 66;
         moreFiltersButton.AutoSize = false; moreFiltersButton.Width = 92; moreFiltersButton.Height = 34;
@@ -429,25 +422,17 @@ internal sealed class UsageDashboard : ThemedForm
             chartOptionsButton.Text = chartFlyout.Visible ? "收起选项" : "图表选项";
             chartOptionsButton.Selected = chartFlyout.Visible;
         };
-        contextTip.SetToolTip(cumulative, "叠加累计曲线，读取右侧刻度。柱状图使用左侧刻度。");
-        contextTip.SetToolTip(cumulativeCost, "橙色虚线为累计费用估算，使用右侧 USD 刻度。\n只累计已计价部分；非账单。");
-        contextTip.SetToolTip(series, "输入远大于输出时，可选“仅输出”查看紫色柱子。\n累计曲线仍表示当前范围的完整总量。");
         series.Items.AddRange(["输入与输出", "仅输入", "仅输出"]); series.SelectedIndex = 0;
         granularity.Items.AddRange(["自动粒度", "每天", "每小时", "每 3 小时", "每 6 小时", "每 12 小时"]); granularity.SelectedIndex = 0;
-        contextTip.SetToolTip(granularity, "自动：单日每 1 小时；2～7 天每 3 小时；超过 7 天每天。\n按北京时间、请求完成时间分组。");
         projectView.Items.AddRange(["项目堆叠", "项目对比", "单个项目"]); projectView.SelectedIndex = 0; projectView.Visible = false;
-        contextTip.SetToolTip(projectView, "项目堆叠：不同颜色表示不同项目在该时段的用量。\n项目对比：共用时间轴和刻度；单个项目跟随下方选中行。");
         modelView.Items.AddRange(["模型堆叠", "模型对比", "单个模型"]); modelView.SelectedIndex = 0; modelView.Visible = false;
-        contextTip.SetToolTip(modelView, "模型堆叠：不同颜色组成该时段总量。\n模型对比：共用时间轴和刻度；单个模型跟随下方选中行。");
         splitEffort.Checked = settings.SplitModelByEffort;
-        contextTip.SetToolTip(splitEffort, "按日志中的推理强度（如 low、high）拆分用量与占比。Fast 属于速度设置。");
-        contextTip.SetToolTip(onlyMajorModels, "图表仅显示当前筛选范围内 Token 占比 ≥ 1% 的模型。\n下方模型明细表始终保留全部模型。");
+        contextTip.SetToolTip(onlyMajorModels, "图表仅显示占比 ≥ 1% 的模型");
         chartModelsButton.Visible = false;
         chartModelsButton.Height = 28; chartModelsButton.MinimumSize = new Size(0, 28);
         chartModelsButton.Padding = new Padding(8, 2, 8, 2);
         ((FluentButton)chartModelsButton).WidthReferenceText = "图表模型 (99/99)";
         chartModelsButton.AccessibleName = "选择图表显示的模型";
-        contextTip.SetToolTip(chartModelsButton, "手选模型随时间范围保留，切换工具或档位拆分时清除。\n图表顶部图例会自动折叠 <1% 模型的文字标注。");
         exactNumbers.Checked = !settings.CompactNumbers;
         splitEffort.CheckedChanged += (_, _) => { if (binding) return; selectedChartModels = null; settings.SplitModelByEffort = splitEffort.Checked; settings.Save(dataDirectory); Render(); };
         onlyMajorModels.CheckedChanged += (_, _) => { if (binding) return; selectedChartModels = null; UpdateChartModelsCaption(); UpdateTrend(); };
@@ -835,7 +820,6 @@ internal sealed class UsageDashboard : ThemedForm
         Button expand = DashboardStyle.GhostButton("展开全部"), collapse = DashboardStyle.GhostButton("收起子任务"), details = DashboardStyle.Button("查看自身请求…");
         sessionSort.Items.AddRange(["按含子任务 Token", "按含子任务 USD"]);
         sessionSort.SelectedIndex = 0;
-        contextTip.SetToolTip(sessionSort, "按根会话含子任务总量或估算费用降序排列，子任务跟随父会话。\n按费用排序时，完全未计价的会话排在末尾。");
         sessionSort.SelectedIndexChanged += (_, _) =>
         {
             if (binding || tree.Length == 0) return;
@@ -891,7 +875,7 @@ internal sealed class UsageDashboard : ThemedForm
             finally { if (!IsDisposed) statisticsDetails.Enabled = true; }
         };
         refresh.Click += async (_, _) => await RefreshHistory((ModifierKeys & Keys.Shift) != 0, userInitiated: true);
-        contextTip.SetToolTip(refresh, "更新新增用量（F5）。\n按住 Shift 点击可完整核验来源内容。");
+        contextTip.SetToolTip(refresh, "F5 更新 · Shift+点击全量核验");
         range.SelectedIndexChanged += (_, _) =>
         {
             bool editDates = !binding && Equals(range.SelectedItem, "自定义");
@@ -1911,7 +1895,7 @@ internal sealed class UsageDashboard : ThemedForm
         if (statisticsDetails is FluentButton detailBtn) detailBtn.Symbol = warning ? AppSymbol.Warning : AppSymbol.Details;
         statisticsDetails.Invalidate();
         statisticsDetails.AccessibleDescription = statusDetail;
-        contextTip.SetToolTip(statisticsDetails, "查看额度记录、登录渠道、积分余额和 Fast 用量。");
+        statisticsDetails.AccessibleDescription = statusDetail;
     }
     internal string StatisticsDescription(string? creditHistory = null)
     {
@@ -2250,7 +2234,7 @@ internal sealed class UsageDashboard : ThemedForm
             pendingUpdateResult = null;
             versionLabel.Text = $"v{ProductVersionLabel}";
             versionLabel.ForeColor = DashboardStyle.Subtle;
-            contextTip.SetToolTip(versionLabel, "点击检查是否有新版本。");
+            contextTip.SetToolTip(versionLabel, "");
         }
         if (dialog.UpdateApplied && postCloseAction is not null && !IsDisposed)
             BeginInvoke(postCloseAction);

@@ -160,8 +160,10 @@ internal sealed class HomeQuotaCard : HomeOverviewCard
             RoundFill(g, tracks, Math.Max(2, trackH / 2f), DashboardStyle.PillTrack);
             if (!pool.AmbiguousAccount && win.Point is { Percent: double remaining } current && !current.IsExpired(now, win.Minutes))
                 RoundFill(g, new(x, trackY, (float)(w * Math.Clamp(remaining / 100d, 0, 1)), trackH), Math.Max(2, trackH / 2f), win.Color);
-            string detail = QuotaTrendView.SampleDetails(win.Point, pool.AmbiguousAccount, now, win.Minutes);
-            rowTips.Add(new(box, headingBounds, resetBounds, meterLabels, tracks, $"{pool.Label} · {win.Label}\n{detail}"));
+            string tipText = win.Point is { } observed
+                ? $"{QuotaTrendView.FullTime(observed.At)} 观测 · {(observed.Percent is double pct ? $"剩余 {QuotaTrendView.FormatPercent(pct)}" : "读数冲突")}"
+                : "";
+            rowTips.Add(new(box, headingBounds, resetBounds, meterLabels, tracks, tipText));
         }
         Write(g, footer, small, DashboardStyle.Muted, new(Inset, inner.Bottom + U(1), inner.Width, U(21)));
     }

@@ -343,11 +343,11 @@ internal sealed class HomeHeatmap : HomeOverviewCard
         base.OnMouseMove(e);
         int hit = Hit(e.Location);
         SetHover(hit);
-        HomeHeatmapDay? day = hit >= 0 ? data?.HeatmapDays[hit] : summaryBounds.Contains(e.Location) ? SelectedEntry() : null;
+        HomeHeatmapDay? day = hit >= 0 ? data?.HeatmapDays[hit] : null;
         if (ReferenceEquals(day, tipDay)) return;
         tipDay = day;
-        tip.SetToolTip(this, day is null ? null : $"{day.Day:yyyy-MM-dd}\n{day.Summary(data!.CompactNumbers)}\n" +
-            (day.Requests == 0 ? "无本地记录" : "主力去向 " + day.Destination));
+        tip.SetToolTip(this, day is null ? null : $"{day.Day:yyyy-MM-dd} · {day.Summary(data!.CompactNumbers)}"
+            + (day.Requests > 0 ? $"\n主力去向 {day.Destination}" : ""));
     }
     protected override void OnMouseLeave(EventArgs e)
     {
