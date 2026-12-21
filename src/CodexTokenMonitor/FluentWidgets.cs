@@ -37,7 +37,7 @@ internal enum ButtonActionState { Idle, Busy, Done }
 // UI Moments tactile navigation indicator host for the left vertical navigation rail.
 internal sealed class RailNavigationPanel : FlowLayoutPanel
 {
-    private readonly SpringValue indicatorY = new(0, response: .20, tolerance: .15, damping: .92);
+    private readonly SpringValue indicatorY = new(0, response: .24, tolerance: .12, damping: .90);
     private readonly UiSpring indicatorMotion;
     private bool initialized;
     private Control? activeButton;
@@ -128,7 +128,7 @@ internal class FluentButton : Button
 {
     private bool hovered, down;
     private bool selected;
-    private readonly SpringColor fill = new(DashboardStyle.Surface);
+    private readonly SpringColor fill = new(DashboardStyle.Surface, response: .20);
     private readonly SpringValue pressDepth = new(0, response: .16, tolerance: .015);
     private bool painted;
     private readonly UiSpring motion;

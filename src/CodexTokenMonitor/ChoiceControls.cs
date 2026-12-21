@@ -11,8 +11,8 @@ internal sealed class ChoiceSegments : FlowLayoutPanel
     private bool updating;
     private bool pillInitialized;
     // UI Moments Plan Picker / Ink Switch inspired lightly-underdamped spring with velocity stretch.
-    private readonly SpringValue pillLeft = new(0, response: .22, tolerance: .15, damping: .90);
-    private readonly SpringValue pillWidth = new(0, response: .22, tolerance: .15, damping: .90);
+    private readonly SpringValue pillLeft = new(0, response: .24, tolerance: .12, damping: .88);
+    private readonly SpringValue pillWidth = new(0, response: .24, tolerance: .12, damping: .88);
     private readonly UiSpring pillMotion;
 
     internal bool HasSlidingPill => pillInitialized && selectedIndex >= 0 && selectedIndex < Controls.Count;

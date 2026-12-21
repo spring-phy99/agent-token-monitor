@@ -13,7 +13,7 @@
     <SelfContained>false</SelfContained>
     <!-- Small long-running desktop utility: avoid repeated background tiered JIT work. -->
     <TieredCompilation>false</TieredCompilation>
-    <Version>0.16.12</Version>
+    <Version>0.16.13</Version>
     <ApplicationIcon>../../assets/app-icon.ico</ApplicationIcon>
     <Description>Read-only local Codex Token monitoring and weighted statistics.</Description>
   </PropertyGroup>

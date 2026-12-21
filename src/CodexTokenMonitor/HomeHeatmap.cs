@@ -14,6 +14,10 @@ internal sealed class HomeHeatmap : HomeOverviewCard
     private readonly double[] tokenIntensity = new double[168], costIntensity = new double[168];
     private readonly SpringValue costMix = new(0, response: .18, tolerance: .004);
     private readonly UiSpring metricMotion;
+    private readonly UiSpring hoverMotion;
+    private RectangleF hoverRect;
+    private float hoverAlpha;
+    private bool hoverRectInitialized;
     private Rectangle gridBounds;
     private HomeHeatmapDay? tipDay;
     private HomeOverviewData? data;
@@ -38,6 +42,7 @@ internal sealed class HomeHeatmap : HomeOverviewCard
             if (!gridBounds.IsEmpty) Invalidate(gridBounds);
             return moving;
         });
+        hoverMotion = new(this, StepHover, () => hoverAlpha > 0.01f && hovered < 0);
         metric.Items.AddRange(["按 Token", "按费用"]);
         metric.SelectedIndex = 0;
         metric.SelectedIndexChanged += (_, _) =>
@@ -93,7 +98,10 @@ internal sealed class HomeHeatmap : HomeOverviewCard
             }
         }
         if (metricMotion.Running) metricMotion.Finish();
-        SetHover(-1);
+        hoverMotion.Finish();
+        hovered = -1;
+        hoverAlpha = 0f;
+        hoverRectInitialized = false;
         Array.Clear(cells);
         tipDay = null;
         tip.SetToolTip(this, null);
@@ -246,7 +254,6 @@ internal sealed class HomeHeatmap : HomeOverviewCard
         using var unavailable = new Pen(Color.FromArgb((int)Math.Round(mix * 255), DashboardStyle.Muted), 1);
         using var futureEdge = new Pen(DashboardStyle.Hairline, 1);
         using var selectedEdge = new Pen(DashboardStyle.Ink, Math.Max(1, U(2)));
-        using var hoverEdge = new Pen(DashboardStyle.Ink, 1);
         for (int i = FirstVisible; i < model.HeatmapDays.Length; i++)
         {
             var day = model.HeatmapDays[i];
@@ -284,8 +291,17 @@ internal sealed class HomeHeatmap : HomeOverviewCard
             g.FillPath(fill, path);
             if (missingPrice && mix > 0)
                 g.DrawLine(unavailable, x + w * .38f, y + h * .5f, x + w * .62f, y + h * .5f);
-            if (day.Day == selected || i == hovered)
-                g.DrawPath(day.Day == selected ? selectedEdge : hoverEdge, path);
+            if (day.Day == selected)
+                g.DrawPath(selectedEdge, path);
+        }
+        if (hoverAlpha > 0.01f && hoverRect.Width > 1 && hoverRect.Height > 1)
+        {
+            var shape = new RectangleF(hoverRect.X + .5f, hoverRect.Y + .5f, Math.Max(1, hoverRect.Width - 1f), Math.Max(1, hoverRect.Height - 1f));
+            float radius = Math.Min(U(4), Math.Min(hoverRect.Width, hoverRect.Height) * .18f);
+            using var hPath = FluentGeometry.Rounded(shape, radius);
+            int alpha = Math.Clamp((int)Math.Round(hoverAlpha * 230), 0, 255);
+            using var smoothHoverEdge = new Pen(Color.FromArgb(alpha, DashboardStyle.Ink), Math.Max(1f, U(1)));
+            g.DrawPath(smoothHoverEdge, hPath);
         }
     }
 
@@ -330,13 +346,85 @@ internal sealed class HomeHeatmap : HomeOverviewCard
     }
 
     private int Hit(Point pt) => Array.FindIndex(cells,rect => rect.Contains(pt));
+    private bool StepHover(double seconds, bool immediate)
+    {
+        float targetAlpha = hovered >= 0 && !cells[hovered].IsEmpty ? 1f : 0f;
+        RectangleF oldRect = hoverRect;
+        if (immediate)
+        {
+            hoverAlpha = targetAlpha;
+            if (hovered >= 0 && !cells[hovered].IsEmpty)
+            {
+                hoverRect = cells[hovered];
+                hoverRectInitialized = true;
+            }
+            else if (hoverAlpha <= 0.01f)
+            {
+                hoverRectInitialized = false;
+            }
+            InvalidateHoverRegion(oldRect, hoverRect);
+            return false;
+        }
+        float alphaFactor = (float)FeelCurves.ExpLerp(seconds, targetAlpha > hoverAlpha ? 20.0 : 16.0);
+        hoverAlpha += (targetAlpha - hoverAlpha) * alphaFactor;
+        bool rectMoving = false;
+        if (hovered >= 0 && !cells[hovered].IsEmpty)
+        {
+            RectangleF target = cells[hovered];
+            if (!hoverRectInitialized || hoverAlpha < 0.05f)
+            {
+                hoverRect = target;
+                hoverRectInitialized = true;
+            }
+            else
+            {
+                float posFactor = (float)FeelCurves.ExpLerp(seconds, 24.0);
+                hoverRect = new RectangleF(
+                    hoverRect.X + (target.X - hoverRect.X) * posFactor,
+                    hoverRect.Y + (target.Y - hoverRect.Y) * posFactor,
+                    hoverRect.Width + (target.Width - hoverRect.Width) * posFactor,
+                    hoverRect.Height + (target.Height - hoverRect.Height) * posFactor);
+                rectMoving = Math.Abs(hoverRect.X - target.X) > 0.25f || Math.Abs(hoverRect.Y - target.Y) > 0.25f
+                    || Math.Abs(hoverRect.Width - target.Width) > 0.25f || Math.Abs(hoverRect.Height - target.Height) > 0.25f;
+                if (!rectMoving) hoverRect = target;
+            }
+        }
+        bool alphaMoving = Math.Abs(hoverAlpha - targetAlpha) > 0.01f;
+        if (!alphaMoving)
+        {
+            hoverAlpha = targetAlpha;
+            if (hoverAlpha <= 0.01f) hoverRectInitialized = false;
+        }
+        InvalidateHoverRegion(oldRect, hoverRect);
+        return alphaMoving || rectMoving;
+    }
+
+    private void InvalidateHoverRegion(RectangleF a, RectangleF b)
+    {
+        int pad = Math.Max(3, U(3));
+        if (!a.IsEmpty) Invalidate(Rectangle.Inflate(Rectangle.Ceiling(a), pad, pad));
+        if (!b.IsEmpty) Invalidate(Rectangle.Inflate(Rectangle.Ceiling(b), pad, pad));
+    }
+
     private void SetHover(int index)
     {
         if (hovered == index) return;
-        if (hovered >= 0) Invalidate(Rectangle.Inflate(cells[hovered], 1, 1));
+        int previous = hovered;
         hovered = index;
-        if (index >= 0) Invalidate(Rectangle.Inflate(cells[index], 1, 1));
         Cursor = index >= 0 ? Cursors.Hand : Cursors.Default;
+        if (index >= 0 && !cells[index].IsEmpty && (!hoverRectInitialized || hoverAlpha <= 0.01f))
+        {
+            hoverRect = cells[index];
+            hoverRectInitialized = true;
+        }
+        if (hoverMotion.CanAnimate)
+            hoverMotion.Start(true);
+        else
+        {
+            hoverMotion.Finish();
+            if (previous >= 0 && !cells[previous].IsEmpty) Invalidate(Rectangle.Inflate(cells[previous], 3, 3));
+            if (index >= 0 && !cells[index].IsEmpty) Invalidate(Rectangle.Inflate(cells[index], 3, 3));
+        }
     }
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -391,6 +479,7 @@ internal sealed class HomeHeatmap : HomeOverviewCard
         if (disposing)
         {
             metricMotion.Dispose();
+            hoverMotion.Dispose();
             ClearPaths();
             tip.Dispose();
         }

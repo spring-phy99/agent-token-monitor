@@ -18,6 +18,15 @@ internal sealed class HomeHeroBand : HomeOverviewCard
     private HomeOverviewData? data;
     private string tierTip = "";
     private Rectangle tierArea, costArea;
+    private readonly UiSpring dataMotion;
+    private bool hasVisual;
+    private double tweenT = 1.0;
+    private const double TweenDuration = 0.36;
+    private double startTokens, targetTokens, displayTokens;
+    private double startUsd, targetUsd, displayUsd;
+    private double startCache, targetCache, displayCache;
+    private double startRequests, targetRequests, displayRequests;
+    private double startFastRatio, targetFastRatio, displayFastRatio;
 
     internal event Action? SubscriptionRequested;
 
@@ -25,14 +34,78 @@ internal sealed class HomeHeroBand : HomeOverviewCard
     {
         AccessibleName = "用量总览关键指标";
         AccessibleRole = AccessibleRole.Grouping;
+        dataMotion = new(this, StepDataTween, () => tweenT < 1.0);
+    }
+
+    private bool StepDataTween(double seconds, bool immediate)
+    {
+        if (immediate || tweenT >= 1.0)
+        {
+            tweenT = 1.0;
+            displayTokens = targetTokens;
+            displayUsd = targetUsd;
+            displayCache = targetCache;
+            displayRequests = targetRequests;
+            displayFastRatio = targetFastRatio;
+            Invalidate();
+            return false;
+        }
+        tweenT = Math.Min(1.0, tweenT + seconds / TweenDuration);
+        double e = FeelCurves.EaseOutCubic(tweenT);
+        displayTokens = startTokens + (targetTokens - startTokens) * e;
+        displayUsd = startUsd + (targetUsd - startUsd) * e;
+        displayCache = startCache + (targetCache - startCache) * e;
+        displayRequests = startRequests + (targetRequests - startRequests) * e;
+        displayFastRatio = startFastRatio + (targetFastRatio - startFastRatio) * e;
+        Invalidate();
+        return tweenT < 1.0;
     }
 
     internal void SetData(HomeOverviewData value)
     {
+        bool hadData = hasVisual;
         data = value;
         tierTip = BuildCompactTierTip(value.SpeedTiers);
         AccessibleDescription = $"{value.PeriodCaption}，总 Token {value.PeriodTotals.Total:N0}，费用 {CostText(value)}，"
             + $"缓存命中率 {Percentage(value.PeriodTotals.CachePercent)}，模型请求 {value.PeriodTotals.Requests:N0} 次。\n{value.SpeedTiers.Describe()}";
+        double nextTokens = (double)value.PeriodTotals.Total;
+        double nextUsd = (double)value.PeriodCost.Usd;
+        double nextCache = (double)(value.PeriodTotals.CachePercent ?? 0m);
+        double nextRequests = value.PeriodTotals.Requests;
+        double nextFastRatio = value.SpeedTiers.TotalRequests > 0
+            ? (double)value.SpeedTiers.Fast.Requests / value.SpeedTiers.TotalRequests : 0d;
+        bool changed = !hadData
+            || Math.Abs(nextTokens - targetTokens) > 0.5
+            || Math.Abs(nextUsd - targetUsd) > 0.005
+            || Math.Abs(nextCache - targetCache) > 0.01
+            || Math.Abs(nextRequests - targetRequests) > 0.5
+            || Math.Abs(nextFastRatio - targetFastRatio) > 0.001;
+        targetTokens = nextTokens;
+        targetUsd = nextUsd;
+        targetCache = nextCache;
+        targetRequests = nextRequests;
+        targetFastRatio = nextFastRatio;
+        if (!hadData || !dataMotion.CanAnimate || !changed)
+        {
+            hasVisual = true;
+            startTokens = displayTokens = targetTokens;
+            startUsd = displayUsd = targetUsd;
+            startCache = displayCache = targetCache;
+            startRequests = displayRequests = targetRequests;
+            startFastRatio = displayFastRatio = targetFastRatio;
+            tweenT = 1.0;
+            dataMotion.Finish();
+        }
+        else
+        {
+            startTokens = displayTokens;
+            startUsd = displayUsd;
+            startCache = displayCache;
+            startRequests = displayRequests;
+            startFastRatio = displayFastRatio;
+            tweenT = 0.0;
+            dataMotion.Start(true);
+        }
         int count = Math.Max(1, value.Subscriptions.Length);
         while (badges.Count < count)
         {
@@ -164,7 +237,8 @@ internal sealed class HomeHeroBand : HomeOverviewCard
         using var fill = new SolidBrush(DashboardStyle.AccentTint);
         g.FillPath(fill, pillPath);
         TextLine(g, caption, small, DashboardStyle.AccentBadgeText, Rectangle.Inflate(pill, -U(4), 0), TextFormatFlags.HorizontalCenter);
-        string total = TokenText(d.PeriodTotals.Total, d.CompactNumbers);
+        decimal shownTokens = tweenT < 1.0 ? Math.Max(0m, (decimal)Math.Round(displayTokens)) : d.PeriodTotals.Total;
+        string total = TokenText(shownTokens, d.CompactNumbers);
         int divider = total.IndexOf(' ');
         DrawNumber(g, r, divider < 0 ? total : total[..divider], divider < 0 ? "Token" : total[(divider + 1)..] + " Token");
         DrawNotes(g, r, "今日 +" + TokenText(d.TodayTotals.Total),
@@ -219,7 +293,9 @@ internal sealed class HomeHeroBand : HomeOverviewCard
         }
         TextLine(g, title, label, DashboardStyle.Muted, heading);
 
-        string amount = CostText(d).Replace(" *", "", StringComparison.Ordinal);
+        string amount = tweenT < 1.0 && d.PeriodTotals.Requests > 0 && d.PeriodCost.Priced > 0
+            ? (displayUsd is > 0 and < 0.01 ? "<$0.01" : "$" + Math.Max(0, displayUsd).ToString("N2", CultureInfo.InvariantCulture))
+            : CostText(d).Replace(" *", "", StringComparison.Ordinal);
         var line = Row(r, heading.Bottom, Math.Min(r.Height - U(60), badges[0].Top - heading.Bottom));
         // Measure with the actual target HDC. Monetary digits always get the full column;
         // no ellipsis can hide the cents or turn a partially priced amount into a different one.
@@ -241,7 +317,10 @@ internal sealed class HomeHeroBand : HomeOverviewCard
     private void DrawCache(Graphics g, Rectangle r, UsageTotals total)
     {
         TextLine(g, "缓存命中率", label, DashboardStyle.Muted, Row(r, r.Top, U(21)));
-        DrawNumber(g, r, total.CachePercent?.ToString("0.##", CultureInfo.InvariantCulture) ?? "—", total.CachePercent.HasValue ? "%" : "");
+        string cacheText = !total.CachePercent.HasValue ? "—"
+            : (tweenT < 1.0 ? Math.Clamp(displayCache, 0, 100).ToString("0.##", CultureInfo.InvariantCulture)
+               : total.CachePercent.Value.ToString("0.##", CultureInfo.InvariantCulture));
+        DrawNumber(g, r, cacheText, total.CachePercent.HasValue ? "%" : "");
         string details = total.CacheRequests == 0 ? "— / —" : TokenText(total.Cached) + " / " + TokenText(total.CacheEligibleInput);
         DrawNotes(g, r, "有效缓存 / 对应输入", details);
     }
@@ -255,7 +334,8 @@ internal sealed class HomeHeroBand : HomeOverviewCard
         int titleWidth = Math.Min(r.Width / 2, TextWidth("模型请求", label) + U(4));
         TextLine(g, "模型请求", label, DashboardStyle.Muted, new Rectangle(title.X, title.Y, titleWidth, title.Height));
         TextLine(g, split, small, DashboardStyle.Muted, new Rectangle(title.X + titleWidth, title.Y, r.Width - titleWidth, title.Height), TextFormatFlags.Right);
-        DrawNumber(g, r, d.PeriodTotals.Requests.ToString("N0", CultureInfo.InvariantCulture), "次");
+        long shownRequests = tweenT < 1.0 ? Math.Max(0L, (long)Math.Round(displayRequests)) : d.PeriodTotals.Requests;
+        DrawNumber(g, r, shownRequests.ToString("N0", CultureInfo.InvariantCulture), "次");
         if (tiers.TotalRequests == 0)
         {
             TextLine(g, "当前范围无 Codex 请求", small, DashboardStyle.Muted, Row(r, r.Bottom - U(17), U(17)));
@@ -265,11 +345,11 @@ internal sealed class HomeHeroBand : HomeOverviewCard
         using var pill = FluentGeometry.Rounded(rail, rail.Height / 2f);
         using var standardBrush = new SolidBrush(DashboardStyle.Accent);
         g.FillPath(standardBrush, pill);
-        int fastWidth = (int)Math.Round((double)rail.Width * tiers.Fast.Requests / tiers.TotalRequests);
-        if (fastWidth > 0)
+        float fastWidth = (float)(rail.Width * Math.Clamp(displayFastRatio, 0, 1));
+        if (fastWidth > 0.5f)
         {
             var state = g.Save();
-            g.SetClip(new Rectangle(rail.X, rail.Y, fastWidth, rail.Height), CombineMode.Intersect);
+            g.SetClip(new RectangleF(rail.X, rail.Y, fastWidth, rail.Height), CombineMode.Intersect);
             using var fastBrush = new SolidBrush(DashboardStyle.Warning);
             g.FillPath(fastBrush, pill);
             g.Restore(state);
@@ -304,6 +384,7 @@ internal sealed class HomeHeroBand : HomeOverviewCard
     {
         if (disposing)
         {
+            dataMotion.Dispose();
             tips.Dispose();
             small.Dispose();
             label.Dispose();

@@ -8,6 +8,12 @@ internal static class UiMotion
     [ThreadStatic] private static bool tracking;
     [ThreadStatic] private static bool keyboard;
     [ThreadStatic] private static List<UiSpring>? active;
+    [ThreadStatic] private static System.Windows.Forms.Timer? sharedTimer;
+    [ThreadStatic] private static Stopwatch? sharedClock;
+    [ThreadStatic] private static bool timerPeriodActive;
+    private static int processTimerPeriodRefs;
+    private static bool exitHookRegistered;
+
     internal static bool? TestEnabled
     {
         get;
@@ -27,16 +33,162 @@ internal static class UiMotion
         }
     }
     internal static int ActiveTransitions => active?.Count ?? 0;
-    internal static void Register(UiSpring spring) => (active ??= []).Add(spring);
-    internal static void Unregister(UiSpring spring) => active?.Remove(spring);
+
+    internal static void Register(UiSpring spring)
+    {
+        var list = active ??= [];
+        if (list.Contains(spring)) return;
+        list.Add(spring);
+        EnsureClockRunning();
+    }
+
+    internal static void Unregister(UiSpring spring)
+    {
+        if (active is null) return;
+        active.Remove(spring);
+        if (active.Count == 0) StopClock();
+    }
+
     // Finish removes itself before applying the final state. Its callback can also hide siblings.
     private static void SettleActive()
     {
         while (active is { Count: > 0 }) active[^1].Finish();
     }
+
+    private static void EnsureClockRunning()
+    {
+        if (sharedTimer is null)
+        {
+            sharedTimer = new System.Windows.Forms.Timer();
+            sharedTimer.Tick += OnSharedTick;
+            sharedClock = new Stopwatch();
+        }
+        if (sharedTimer.Enabled) return;
+        AcquireHighResTimer();
+        sharedTimer.Interval = QueryFrameIntervalMs();
+        sharedClock!.Restart();
+        sharedTimer.Start();
+    }
+
+    private static void StopClock()
+    {
+        sharedTimer?.Stop();
+        sharedClock?.Stop();
+        ReleaseHighResTimer();
+    }
+
+    private static void OnSharedTick(object? sender, EventArgs e)
+    {
+        if (active is null || active.Count == 0)
+        {
+            StopClock();
+            return;
+        }
+        double seconds = sharedClock?.Elapsed.TotalSeconds ?? (1d / 60);
+        sharedClock?.Restart();
+        // Clamp frame delta (Octans-style) so brief OS stalls never teleport animations.
+        double dt = Math.Clamp(seconds, 0.001, 0.05);
+        var snapshot = active.ToArray();
+        for (int i = 0; i < snapshot.Length; i++)
+            snapshot[i].StepFromClock(dt);
+        if (active is null || active.Count == 0) StopClock();
+    }
+
+    private static void AcquireHighResTimer()
+    {
+        if (timerPeriodActive) return;
+        timerPeriodActive = true;
+        if (!exitHookRegistered)
+        {
+            exitHookRegistered = true;
+            AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+            {
+                while (Interlocked.Decrement(ref processTimerPeriodRefs) >= 0)
+                    try { TimeEndPeriod(1); } catch { break; }
+            };
+        }
+        if (Interlocked.Increment(ref processTimerPeriodRefs) == 1)
+            try { TimeBeginPeriod(1); } catch { }
+    }
+
+    private static void ReleaseHighResTimer()
+    {
+        if (!timerPeriodActive) return;
+        timerPeriodActive = false;
+        int remaining = Interlocked.Decrement(ref processTimerPeriodRefs);
+        if (remaining == 0)
+            try { TimeEndPeriod(1); } catch { }
+        else if (remaining < 0)
+            Interlocked.Exchange(ref processTimerPeriodRefs, 0);
+    }
+
+    internal static int QueryFrameIntervalMs()
+    {
+        try
+        {
+            var info = new DwmTimingInfo { CbSize = (uint)Marshal.SizeOf<DwmTimingInfo>() };
+            if (DwmGetCompositionTimingInfo(IntPtr.Zero, ref info) == 0
+                && info.RateRefreshNumerator > 0 && info.RateRefreshDenominator > 0)
+            {
+                double hz = (double)info.RateRefreshNumerator / info.RateRefreshDenominator;
+                if (hz >= 110.0) return 7;  // ~120-144Hz
+                if (hz >= 85.0) return 10;  // ~90-100Hz
+            }
+        }
+        catch { }
+        return 14; // Keeps WM_TIMER jitter safely inside 16.67ms 60Hz VSync when paired with timeBeginPeriod(1)
+    }
+
+    [DllImport("winmm.dll", EntryPoint = "timeBeginPeriod")]
+    private static extern uint TimeBeginPeriod(uint uPeriod);
+
+    [DllImport("winmm.dll", EntryPoint = "timeEndPeriod")]
+    private static extern uint TimeEndPeriod(uint uPeriod);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetCompositionTimingInfo(IntPtr hwnd, ref DwmTimingInfo timingInfo);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DwmTimingInfo
+    {
+        public uint CbSize;
+        public uint RateRefreshNumerator;
+        public uint RateRefreshDenominator;
+        public ulong QpcRefreshPeriod;
+        public uint RateComposeNumerator;
+        public uint RateComposeDenominator;
+        public ulong QpcVBlank;
+        public ulong CRefresh;
+        public uint DwmRefresh;
+        public ulong QpcCompose;
+        public ulong CFrame;
+        public uint DwmFrame;
+        public ulong CRefreshFrame;
+        public ulong CRefreshConfirmed;
+        public uint CRefreshConfirmedByFrame;
+        public ulong CFrameConfirmed;
+        public ulong CFramesAvailable;
+        public ulong CFrameComplete;
+        public ulong CFramePending;
+        public ulong CFramesDisplayed;
+        public ulong CFramesComplete;
+        public ulong CFramesPending;
+        public ulong CFramesAvailable2;
+        public ulong CFramesDropped;
+        public ulong CFramesMissed;
+        public ulong CRefreshNextDisplayed;
+        public ulong CRefreshNextPresented;
+        public ulong CRefreshesDisplayed;
+        public ulong CRefreshesStarted;
+        public ulong CPixelsReceived;
+        public ulong CPixelsDrawn;
+        public ulong CBuffersEmpty;
+    }
+
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SystemParametersInfo(uint action, uint parameter, out int value, uint flags);
+
     internal static bool PolicyAllows => TestEnabled ?? (!SystemInformation.HighContrast && !SystemInformation.TerminalServerSession
         && SystemParametersInfo(0x1042, 0, out int enabled, 0) && enabled != 0);
     internal static bool Allowed => PolicyAllows && !InputIsKeyboard;
@@ -57,9 +209,18 @@ internal static class UiMotion
     }
 }
 
-// FeelCurve & UI Moments cubic-bezier easing solver (Newton-Raphson, 6 steps, eps=1e-6).
+// FeelCurve & UI Moments cubic-bezier easing solver (Newton-Raphson, 6 steps, eps=1e-6) + bounded ease-out utilities.
 internal static class FeelCurves
 {
+    // Bounded ease-out cubic: 1 - (1 - t)^3 (zero asymptotic tail stall)
+    internal static double EaseOutCubic(double t)
+    {
+        double u = 1.0 - Math.Clamp(t, 0.0, 1.0);
+        return 1.0 - u * u * u;
+    }
+    // Frame-rate independent exponential smoothing factor: 1 - exp(-dt * rate)
+    internal static double ExpLerp(double dt, double rate) =>
+        dt <= 0 ? 0 : 1.0 - Math.Exp(-dt * rate);
     // Standard deceleration: cubic-bezier(0.2, 0.8, 0.2, 1)
     internal static double Decelerate(double t) => CubicBezier(t, 0.2, 0.8, 0.2, 1.0);
     // UI Moments --ease / asymmetric enter: cubic-bezier(0.16, 1, 0.3, 1)
@@ -157,17 +318,12 @@ internal sealed class SpringBounds(RectangleF value, double response = .28)
     internal bool Advance(double seconds, bool immediate) => x.Advance(seconds, immediate) | y.Advance(seconds, immediate) | width.Advance(seconds, immediate) | height.Advance(seconds, immediate);
 }
 
-// One active native timer per transitioning control; no queued animations or idle polling.
+// Shares one high-precision UI-thread animation clock across all active controls; zero idle polling.
 internal sealed class UiSpring : IDisposable
 {
     private readonly Control owner;
     private readonly Func<double, bool, bool> update;
     private readonly Func<bool>? hasPendingPresentation;
-    // 16ms crosses the native ~15.6ms WM_TIMER quantum on this host and was delivered
-    // at roughly 31ms. A 15ms request avoids that rounding boundary; wall-clock springs
-    // still determine the motion, so a delayed tick cannot slow or accelerate the model.
-    private readonly System.Windows.Forms.Timer timer = new() { Interval = 15 };
-    private readonly Stopwatch elapsed = new();
     private bool active;
     private bool disposed;
     private Form? parentForm;
@@ -177,7 +333,7 @@ internal sealed class UiSpring : IDisposable
     public UiSpring(Control owner, Func<double, bool, bool> update, Func<bool>? hasPendingPresentation = null)
     {
         this.owner = owner; this.update = update; this.hasPendingPresentation = hasPendingPresentation; UiMotion.TrackInput();
-        timer.Tick += Tick; owner.Disposed += OwnerDisposed; owner.VisibleChanged += VisibilityChanged;
+        owner.Disposed += OwnerDisposed; owner.VisibleChanged += VisibilityChanged;
         owner.HandleCreated += BindForm; owner.HandleDestroyed += HandleDestroyed;
         owner.ParentChanged += BindForm; BindForm(null, EventArgs.Empty);
     }
@@ -188,20 +344,19 @@ internal sealed class UiSpring : IDisposable
         { Finish(); return; }
         if (active) return;
         if (!update(0, false) || !CanAnimate) return;
-        elapsed.Restart();
-        if (!active && !disposed) { active = true; UiMotion.Register(this); timer.Start(); }
+        if (!active && !disposed) { active = true; UiMotion.Register(this); }
     }
-    private void Tick(object? sender, EventArgs e)
+    internal void StepFromClock(double dt)
     {
+        if (!active) return;
         if (disposed || owner.IsDisposed) { Dispose(); return; }
-        double seconds = elapsed.Elapsed.TotalSeconds; elapsed.Restart();
         if (!CanAnimate) { Finish(); return; }
-        if (!update(seconds, false)) StopTimer();
+        if (!update(dt, false)) StopTimer();
     }
     internal void Finish()
     { if (disposed) return; StopTimer(); if (!owner.IsDisposed) update(0, true); }
     private void StopTimer()
-    { if (active) { active = false; UiMotion.Unregister(this); timer.Stop(); } elapsed.Stop(); }
+    { if (active) { active = false; UiMotion.Unregister(this); } }
     private bool HasWork => active || hasPendingPresentation?.Invoke() == true;
     private void VisibilityChanged(object? sender, EventArgs e) { if (!Shown && HasWork) Finish(); }
     private void HandleDestroyed(object? sender, EventArgs e) { if (HasWork) Finish(); }
@@ -220,6 +375,5 @@ internal sealed class UiSpring : IDisposable
         StopTimer(); disposed = true; owner.Disposed -= OwnerDisposed; owner.VisibleChanged -= VisibilityChanged;
         owner.HandleCreated -= BindForm; owner.HandleDestroyed -= HandleDestroyed; owner.ParentChanged -= BindForm;
         if (parentForm is not null) { parentForm.VisibleChanged -= FormVisibilityChanged; parentForm.Resize -= FormVisibilityChanged; }
-        timer.Dispose();
     }
 }

@@ -6,6 +6,11 @@ internal sealed class HomeQuotaCard : HomeOverviewCard
 {
     private readonly FluentButton open = DashboardStyle.GhostButton("额度记录 →");
     private readonly HoverTip tip = new();
+    private readonly UiSpring barMotion;
+    private double barT = 1.0;
+    private const double BarDuration = 0.42;
+    private double startFive, targetFive, displayFive;
+    private double startWeek, targetWeek, displayWeek;
     private QuotaPageSnapshot? snapshot;
     private string? tool;
     private QuotaPoolTrend? codexPool;
@@ -23,7 +28,30 @@ internal sealed class HomeQuotaCard : HomeOverviewCard
         open.AutoSize = false;
         open.Click += (_, _) => OpenRequested?.Invoke();
         Controls.Add(open);
+        barMotion = new(this, StepBars, () => barT < 1.0);
     }
+
+    private bool StepBars(double seconds, bool immediate)
+    {
+        if (immediate || barT >= 1.0)
+        {
+            barT = 1.0;
+            displayFive = targetFive;
+            displayWeek = targetWeek;
+            Invalidate();
+            return false;
+        }
+        barT = Math.Min(1.0, barT + seconds / BarDuration);
+        double e = FeelCurves.EaseOutCubic(barT);
+        displayFive = startFive + (targetFive - startFive) * e;
+        displayWeek = startWeek + (targetWeek - startWeek) * e;
+        Invalidate();
+        return barT < 1.0;
+    }
+
+    private static double ActiveRatio(QuotaTrendPoint? point, bool ambiguous, DateTimeOffset now, int minutes) =>
+        !ambiguous && point is { Percent: double remaining } current && !current.IsExpired(now, minutes)
+            ? Math.Clamp(remaining / 100d, 0, 1) : 0d;
 
     internal void SetSnapshot(QuotaPageSnapshot value, string? toolFilter)
     {
@@ -62,6 +90,25 @@ internal sealed class HomeQuotaCard : HomeOverviewCard
             ? $"{pool.Label}：5 小时 {QuotaTrendView.SummaryPercent(pool.FiveHour.Latest, pool.AmbiguousAccount, now, 300)}，" +
               $"本周 {QuotaTrendView.SummaryPercent(pool.Weekly.Latest, pool.AmbiguousAccount, now, 10080)}；{footer}"
             : footer;
+        double nextFive = codexPool is { } p5 ? ActiveRatio(p5.FiveHour.Latest, p5.AmbiguousAccount, now, 300) : 0d;
+        double nextWeek = codexPool is { } pw ? ActiveRatio(pw.Weekly.Latest, pw.AmbiguousAccount, now, 10080) : 0d;
+        bool barsChanged = Math.Abs(nextFive - targetFive) > 0.001 || Math.Abs(nextWeek - targetWeek) > 0.001;
+        targetFive = nextFive;
+        targetWeek = nextWeek;
+        if (!barsChanged || !barMotion.CanAnimate)
+        {
+            startFive = displayFive = targetFive;
+            startWeek = displayWeek = targetWeek;
+            barT = 1.0;
+            barMotion.Finish();
+        }
+        else
+        {
+            startFive = displayFive;
+            startWeek = displayWeek;
+            barT = 0.0;
+            barMotion.Start(true);
+        }
         Invalidate();
     }
 
@@ -158,8 +205,9 @@ internal sealed class HomeQuotaCard : HomeOverviewCard
             var meterLabels = new Rectangle(x, valueY, w, valueH);
             var tracks = new Rectangle(x, trackY, w, trackH);
             RoundFill(g, tracks, Math.Max(2, trackH / 2f), DashboardStyle.PillTrack);
-            if (!pool.AmbiguousAccount && win.Point is { Percent: double remaining } current && !current.IsExpired(now, win.Minutes))
-                RoundFill(g, new(x, trackY, (float)(w * Math.Clamp(remaining / 100d, 0, 1)), trackH), Math.Max(2, trackH / 2f), win.Color);
+            double shownRatio = i == 0 ? displayFive : displayWeek;
+            if (shownRatio > 0.001)
+                RoundFill(g, new(x, trackY, (float)(w * Math.Clamp(shownRatio, 0, 1)), trackH), Math.Max(2, trackH / 2f), win.Color);
             string tipText = win.Point is { } observed
                 ? $"{QuotaTrendView.FullTime(observed.At)} 观测 · {(observed.Percent is double pct ? $"剩余 {QuotaTrendView.FormatPercent(pct)}" : "读数冲突")}"
                 : "";
@@ -176,7 +224,11 @@ internal sealed class HomeQuotaCard : HomeOverviewCard
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) tip.Dispose();
+        if (disposing)
+        {
+            barMotion.Dispose();
+            tip.Dispose();
+        }
         base.Dispose(disposing);
     }
 }
