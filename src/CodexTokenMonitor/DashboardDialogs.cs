@@ -165,7 +165,7 @@ internal sealed class RequestDetailsDialog : ThemedForm
             {
                 int i = grid.Rows.Add(e.At is long at ? DateTimeOffset.FromUnixTimeMilliseconds(at).ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm:ss") : "时间未知", e.ModelWithEffort, Number(e.Input), Number(e.Cached), Number(e.Output), Number(e.Reasoning), e.Total, "", e.Evidence, BillingPolicy.Status(e), BillingPolicy.Evidence(e));
                 DashboardStyle.SetCost(grid.Rows[i].Cells[7], ApiPricing.Estimate([e], settings));
-                if (!e.IsAntigravity) grid.Rows[i].Cells[8].ToolTipText = $"Codex 登录渠道：{PaymentChannelSummary.Label(e.PaymentChannel)}";
+                if (e.IsCodex) grid.Rows[i].Cells[8].ToolTipText = $"Codex 登录渠道：{PaymentChannelSummary.Label(e.PaymentChannel)}";
             }
             previous.Enabled = page > 0; next.Enabled = (page + 1) * 200 < rows.Length;
             label.Text = $"第 {page + 1} / {Math.Max(1, (int)Math.Ceiling(rows.Length / 200d))} 页 · 共 {rows.Length:N0} 条自身请求 · 子任务在各自会话中查看";

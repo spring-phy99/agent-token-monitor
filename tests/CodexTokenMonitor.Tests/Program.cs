@@ -23,6 +23,7 @@ internal static class Program
         {
             if (args is ["--policy-optimization"]) { PolicyOptimizationTests.Run(); return 0; }
             if (args is ["--antigravity"]) { AntigravityTests.Run(Root); return 0; }
+            if (args is ["--workbuddy"]) { WorkBuddyTests.Run(Root); return 0; }
             if (args is ["--subscription"]) { SubscriptionTests.Run(Root); return 0; }
             if (args is ["--subscription-capture", var subOut]) { SubscriptionTests.Capture(subOut); return 0; }
             if (args is ["--store-optimization"]) { StoreOptimizationTests.Run(Root); return 0; }

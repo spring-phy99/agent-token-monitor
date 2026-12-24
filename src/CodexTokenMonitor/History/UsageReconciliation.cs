@@ -9,7 +9,7 @@ public static class UsageReconciliation
 
     private static PaymentChannel ConfirmPaymentChannel(UsageEntry canonical, List<UsageEntry> observations)
     {
-        if (canonical.ContextConflict || canonical.UsageConflict || canonical.IsAntigravity) return PaymentChannel.Unknown;
+        if (canonical.ContextConflict || canonical.UsageConflict || !canonical.IsCodex) return PaymentChannel.Unknown;
         var channel = canonical.PaymentChannel;
         var quantities = Key(canonical);
         foreach (var observation in observations)

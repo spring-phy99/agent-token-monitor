@@ -14,7 +14,7 @@ internal static class PaymentChannelSummary
 
     internal static string Describe(UsageEntry[] selected, HistorySettings settings)
     {
-        var channels = selected.Where(e => !e.IsAntigravity).ToLookup(e => e.PaymentChannel);
+        var channels = selected.Where(e => e.IsCodex).ToLookup(e => e.PaymentChannel);
         if (channels.Count == 0) return "当前筛选范围内没有 Codex 请求。";
 
         var text = new StringBuilder();

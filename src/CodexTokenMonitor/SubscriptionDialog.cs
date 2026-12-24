@@ -121,16 +121,22 @@ internal sealed class SubscriptionDialog : ThemedForm
         MinimumSize = new Size(880, 640);
         AutoScaleMode = AutoScaleMode.Dpi;
 
-        providerTabs.Items.AddRange(["全部方案", "GPT / Codex", "Google / Antigravity"]);
+        providerTabs.Items.AddRange(["全部方案", "GPT / Codex", "Google / Antigravity", "WorkBuddy"]);
         providerTabs.SelectedIndex = initialToolScope switch
         {
             "Codex" => 1,
             "Antigravity" => 2,
+            "WorkBuddy" => 3,
             _ => 0
         };
 
-        scopePicker.Items.AddRange(["仅 Codex", "仅 Antigravity", "全部工具"]);
-        scopePicker.SelectedIndex = initialToolScope == "Antigravity" ? 1 : 0;
+        scopePicker.Items.AddRange(["仅 Codex", "仅 Antigravity", "仅 WorkBuddy", "全部工具"]);
+        scopePicker.SelectedIndex = initialToolScope switch
+        {
+            "Antigravity" => 1,
+            "WorkBuddy" => 2,
+            _ => 0
+        };
 
         foreach (var opt in CycleOptions) cyclePicker.Items.Add(opt.Label);
         cyclePicker.SelectedIndex = 0;
@@ -626,6 +632,7 @@ internal sealed class SubscriptionDialog : ThemedForm
     {
         1 => "Codex",
         2 => "Antigravity",
+        3 => "WorkBuddy",
         _ => null
     };
 
@@ -823,7 +830,8 @@ internal sealed class SubscriptionDialog : ThemedForm
         scopePicker.SelectedIndex = SubscriptionTracker.NormalizeScope(plan.ToolScope) switch
         {
             "Antigravity" => 1,
-            "All" => 2,
+            "WorkBuddy" => 2,
+            "All" => 3,
             _ => 0
         };
 
@@ -935,7 +943,7 @@ internal sealed class SubscriptionDialog : ThemedForm
         var probe = new SubscriptionPlan("preset", preset.PlanName, preset.CostUsd, "2026-01-01",
             preset.CycleMonths, preset.CycleDays, preset.Recurring, preset.ToolScope);
         cyclePicker.SelectedIndex = FindCycleOptionIndex(probe);
-        scopePicker.SelectedIndex = preset.ToolScope switch { "Antigravity" => 1, "All" => 2, _ => 0 };
+        scopePicker.SelectedIndex = preset.ToolScope switch { "Antigravity" => 1, "WorkBuddy" => 2, "All" => 3, _ => 0 };
         endDateCheck.Checked = false;
         endDateBox.Text = "";
         upgradeCheck.Checked = false;
@@ -998,7 +1006,7 @@ internal sealed class SubscriptionDialog : ThemedForm
         }
 
         var cycle = SelectedCycleOption;
-        string toolScope = scopePicker.SelectedIndex switch { 1 => "Antigravity", 2 => "All", _ => "Codex" };
+        string toolScope = scopePicker.SelectedIndex switch { 1 => "Antigravity", 2 => "WorkBuddy", 3 => "All", _ => "Codex" };
         string start = startPicker.Value.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var startDay = DateOnly.FromDateTime(startPicker.Value.Date);
 
@@ -1229,7 +1237,7 @@ internal sealed class SubscriptionDialog : ThemedForm
         if (CurrentTabScopeFilter is not null && CurrentTabScopeFilter != savedScope)
         {
             binding = true;
-            providerTabs.SelectedIndex = savedScope switch { "Codex" => 1, "Antigravity" => 2, _ => 0 };
+            providerTabs.SelectedIndex = savedScope switch { "Codex" => 1, "Antigravity" => 2, "WorkBuddy" => 3, _ => 0 };
             binding = false;
         }
         BindPlanPicker();

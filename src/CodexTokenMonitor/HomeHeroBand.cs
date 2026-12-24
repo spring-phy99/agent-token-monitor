@@ -330,7 +330,9 @@ internal sealed class HomeHeroBand : HomeOverviewCard
         tierArea = r;
         var tiers = d.SpeedTiers;
         var title = Row(r, r.Top, U(21));
-        string split = $"CDX {tiers.TotalRequests:N0} · AG {d.PeriodTotals.Requests - tiers.TotalRequests:N0}";
+        string split = d.WorkBuddyRequests > 0
+            ? $"CDX {tiers.TotalRequests:N0} · AG {d.AntigravityRequests:N0} · WB {d.WorkBuddyRequests:N0}"
+            : $"CDX {tiers.TotalRequests:N0} · AG {d.PeriodTotals.Requests - tiers.TotalRequests:N0}";
         int titleWidth = Math.Min(r.Width / 2, TextWidth("模型请求", label) + U(4));
         TextLine(g, "模型请求", label, DashboardStyle.Muted, new Rectangle(title.X, title.Y, titleWidth, title.Height));
         TextLine(g, split, small, DashboardStyle.Muted, new Rectangle(title.X + titleWidth, title.Y, r.Width - titleWidth, title.Height), TextFormatFlags.Right);

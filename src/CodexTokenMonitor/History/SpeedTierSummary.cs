@@ -35,7 +35,7 @@ internal sealed class SpeedTierSummary
         var summary = new SpeedTierSummary();
         foreach (var entry in selected)
         {
-            if (entry.IsAntigravity) continue;
+            if (!entry.IsCodex) continue;
             switch (entry.RequestedSpeed)
             {
                 case RequestedSpeed.Fast:

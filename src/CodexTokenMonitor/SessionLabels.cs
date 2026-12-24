@@ -19,7 +19,7 @@ internal static class SessionLabels
         if (elements.LengthInTextElements > 12) title = elements.SubstringByTextElements(0, 12) + "…";
         var at = new DateTimeOffset(session.Updated).ToOffset(TimeSpan.FromHours(8));
         string time = at.Date == DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).Date ? at.ToString("HH:mm") : at.ToString("MM-dd HH:mm");
-        string prefix = session.Tool == "Antigravity" ? "[AG] " : "";
+        string prefix = session.Tool == "Antigravity" ? "[AG] " : session.Tool == "WorkBuddy" ? "[WB] " : "";
         return prefix + title + " · " + time;
     }
 }

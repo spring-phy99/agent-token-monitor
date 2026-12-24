@@ -40,7 +40,8 @@ internal sealed class HomeActivityAccumulator
 
 internal sealed record HomeOverviewData(string PeriodCaption, UsageTotals PeriodTotals, CostSummary PeriodCost,
     UsageTotals TodayTotals, CostSummary TodayCost, SubscriptionCycleEvaluation[] Subscriptions,
-    HomeHeatmapDay[] HeatmapDays, SpeedTierSummary SpeedTiers, bool CompactNumbers);
+    HomeHeatmapDay[] HeatmapDays, SpeedTierSummary SpeedTiers, bool CompactNumbers,
+    int AntigravityRequests = 0, int WorkBuddyRequests = 0);
 
 internal sealed class HomeOverviewSurface : Panel
 {

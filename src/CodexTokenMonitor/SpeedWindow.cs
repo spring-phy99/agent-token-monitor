@@ -1,4 +1,4 @@
-﻿using System.Drawing.Drawing2D;
+using System.Drawing.Drawing2D;
 using CodexTokenMonitor.Core;
 
 namespace CodexTokenMonitor;
@@ -257,7 +257,7 @@ internal sealed class SpeedWindow : ThemedForm
     private string? liveBadge;
     private bool liveIsAntigravity;
     internal HoverTip Tooltip => tooltip;
-    public SpeedWindow(string home, string? sessionId = null, bool collect = true, string[]? logs = null, string? antigravityHome = null)
+    public SpeedWindow(string home, string? sessionId = null, bool collect = true, string[]? logs = null, string? antigravityHome = null, string? workbuddyHome = null)
     {
         selected = sessionId;
         Text = "Codex / AG 速度"; AccessibleName = "Codex 与 Antigravity 速度";
@@ -304,7 +304,7 @@ internal sealed class SpeedWindow : ThemedForm
         };
         Shown += (_, _) => { if (collect) worker = Task.Run(async () =>
         {
-            using var source = new LiveSpeedSource(home, logs, antigravityHome);
+            using var source = new LiveSpeedSource(home, logs, antigravityHome, workbuddyHome);
             try
             {
                 using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
@@ -391,9 +391,10 @@ internal sealed class SpeedWindow : ThemedForm
         if (selected is not null && !found.Any(s => s.Id == selected)) selected = null;
         bool isActive = reading.Active(now);
         bool isAg = reading.Session?.Tool == "Antigravity";
+        bool isWb = reading.Session?.Tool == "WorkBuddy";
         double? recentRate = reading.RecentRate(now);
         bool showBadge = reading.Session is not null && (isActive || recentRate.HasValue || selected is not null);
-        string? badge = showBadge ? (isAg ? "AG" : "CDX") : null;
+        string? badge = showBadge ? (isAg ? "AG" : isWb ? "WB" : "CDX") : null;
         if (isActive)
         {
             string verb = reading.Stage == "tools" ? "工具中" : "生成中";
@@ -416,7 +417,7 @@ internal sealed class SpeedWindow : ThemedForm
         double? age = reading.AgeSeconds(now);
         string ageText = age is null ? "等待响应" : age < 1 ? "刚刚更新" : age < 60 ? $"{age:0} 秒前" : age < 3600 ? $"{Math.Floor(age.Value / 60):0} 分钟前" : $"{Math.Floor(age.Value / 3600):0} 小时前";
         string state = stage + " · " + ageText;
-        string tool = isAg ? "Antigravity" : "Codex";
+        string tool = isAg ? "Antigravity" : isWb ? "WorkBuddy" : "Codex";
         string model = reading.Latest is { Model: { Length: > 0 } m }
             ? (reading.Latest.Effort is { Length: > 0 } eff ? $"{m} ({eff})" : m)
             : "模型未知";

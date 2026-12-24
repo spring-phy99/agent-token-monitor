@@ -27,7 +27,9 @@ public sealed record UsageEntry(string Id, string ThreadId, string? ParentId, st
     public bool UsageConflict { get; init; }
     public string Effort { get; init; } = "";
     public bool IsAntigravity => Context.Provider.Equals(Core.AntigravityDbReader.ProviderName, StringComparison.OrdinalIgnoreCase);
-    public string ToolName => IsAntigravity ? "Antigravity" : "Codex";
+    public bool IsWorkBuddy => Context.Provider.Equals(Core.WorkBuddyLogReader.ProviderName, StringComparison.OrdinalIgnoreCase);
+    public bool IsCodex => !IsAntigravity && !IsWorkBuddy;
+    public string ToolName => IsAntigravity ? "Antigravity" : IsWorkBuddy ? "WorkBuddy" : "Codex";
     public string ModelWithEffort => Effort.Length > 0 ? $"{Model} ({Effort})" : Model;
     public decimal Total => (decimal)(Input ?? 0) + (Output ?? 0);
     public string? Day => At is long at ? UsageCalendar.DayString(UsageCalendar.DayNumberFromMs(at)) : null;
@@ -120,6 +122,7 @@ public sealed class HistorySettings
     public bool LiveCaptureEnabled { get; set; }
     public int LiveCapturePort { get; set; } = 49675;
     public bool IncludeAntigravity { get; set; } = true;
+    public bool IncludeWorkBuddy { get; set; } = true;
     public bool SplitModelByEffort { get; set; }
     public bool AutoCheckUpdates { get; set; } = true;
     public string? SkippedUpdateVersion { get; set; }
@@ -140,6 +143,7 @@ public sealed class HistorySettings
         LiveCaptureEnabled = LiveCaptureEnabled,
         LiveCapturePort = LiveCapturePort,
         IncludeAntigravity = IncludeAntigravity,
+        IncludeWorkBuddy = IncludeWorkBuddy,
         SplitModelByEffort = SplitModelByEffort,
         AutoCheckUpdates = AutoCheckUpdates,
         SkippedUpdateVersion = SkippedUpdateVersion,

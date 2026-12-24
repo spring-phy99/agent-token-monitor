@@ -14,9 +14,9 @@ public sealed record SpeedReading(SessionInfo? Session, Sample? Latest, string S
 }
 
 // Reuses the read-only incremental reader. Auto mode bounds work to eight recently written sessions.
-public sealed class LiveSpeedSource(string home, string[]? logs = null, string? antigravityHome = null) : IDisposable
+public sealed class LiveSpeedSource(string home, string[]? logs = null, string? antigravityHome = null, string? workbuddyHome = null) : IDisposable
 {
-    private readonly SessionCatalog catalog = new(home, logs, antigravityHome);
+    private readonly SessionCatalog catalog = new(home, logs, antigravityHome, workbuddyHome);
     private readonly Dictionary<string, SessionReader> readers = [];
     private DateTimeOffset nextDiscovery = DateTimeOffset.MinValue;
     public SessionInfo[] Sessions { get; private set; } = [];

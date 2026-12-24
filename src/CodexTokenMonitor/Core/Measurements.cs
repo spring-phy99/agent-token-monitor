@@ -303,4 +303,17 @@ public sealed class Measurements
         m.Samples.AddRange(data.Samples);
         return m;
     }
+
+    internal static Measurements FromWorkBuddy(WorkBuddySessionData data)
+    {
+        var m = new Measurements
+        {
+            Model = data.LatestModel,
+            ProjectPath = data.ProjectPath,
+            Stage = data.Stage,
+            LastEvent = data.LastEvent
+        };
+        m.Samples.AddRange(data.Samples);
+        return m;
+    }
 }

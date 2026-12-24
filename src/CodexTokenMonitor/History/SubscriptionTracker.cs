@@ -220,6 +220,7 @@ public static class SubscriptionTracker
     public static string NormalizeScope(string? scope) => (scope ?? "Codex") switch
     {
         "Antigravity" => "Antigravity",
+        "WorkBuddy" => "WorkBuddy",
         "All" => "All",
         _ => "Codex"
     };
@@ -303,15 +304,17 @@ public static class SubscriptionTracker
         }
         var allScope = ActivePlan(settings, "All", asOf);
         if (allScope is not null) return [allScope];
-        var list = new List<SubscriptionPlan>(2);
+        var list = new List<SubscriptionPlan>(3);
         if (ActivePlan(settings, "Codex", asOf) is { } codex) list.Add(codex);
         if (ActivePlan(settings, "Antigravity", asOf) is { } ag) list.Add(ag);
+        if (ActivePlan(settings, "WorkBuddy", asOf) is { } wb) list.Add(wb);
         return list.ToArray();
     }
 
     public static string ToolScopeLabel(string? scope) => NormalizeScope(scope) switch
     {
         "Antigravity" => "仅 Antigravity",
+        "WorkBuddy" => "仅 WorkBuddy",
         "All" => "全部工具",
         _ => "仅 Codex"
     };
@@ -444,8 +447,9 @@ public static class SubscriptionTracker
     public static bool MatchesToolScope(UsageEntry entry, string? toolScope) => NormalizeScope(toolScope) switch
     {
         "Antigravity" => entry.IsAntigravity,
+        "WorkBuddy" => entry.IsWorkBuddy,
         "All" => true,
-        _ => !entry.IsAntigravity
+        _ => entry.IsCodex
     };
 
     public static SubscriptionCyclePricing ResolveCyclePricing(SubscriptionPlan plan, SubscriptionCycleWindow window)

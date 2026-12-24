@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
@@ -35,6 +35,7 @@ internal static class Program
         bool smokeTest = args is ["--smoke-test"];
         string? home = null;
         string? antigravityHome = null;
+        string? workbuddyHome = null;
         string data = Path.Combine(AppContext.BaseDirectory, "data");
         string? reportPath = null;
         string? capturePath = null;
@@ -52,6 +53,7 @@ internal static class Program
             {
                 if (args[i] == "--codex-home" && i + 1 < args.Length) home = args[++i];
                 else if (args[i] == "--antigravity-home" && i + 1 < args.Length) antigravityHome = args[++i];
+                else if (args[i] == "--workbuddy-home" && i + 1 < args.Length) workbuddyHome = args[++i];
                 else if (args[i] == "--data-dir" && i + 1 < args.Length) data = Path.GetFullPath(args[++i]);
                 else if (args[i] == "--report" && i + 1 < args.Length) reportPath = Path.GetFullPath(args[++i]);
                 else if (args[i] == "--capture" && i + 1 < args.Length) capturePath = Path.GetFullPath(args[++i]);
@@ -71,7 +73,7 @@ internal static class Program
         }
         if (!valid || verifySources && !collectOnly)
         {
-            Console.Error.WriteLine("Usage: CodexTokenMonitor [--collect [--verify-sources]] [--codex-home DIRECTORY] [--antigravity-home DIRECTORY] [--data-dir DIRECTORY] [--report FILE] [--session-monitor | --speed-monitor | --log FILE.jsonl ...]");
+            Console.Error.WriteLine("Usage: CodexTokenMonitor [--collect [--verify-sources]] [--codex-home DIRECTORY] [--antigravity-home DIRECTORY] [--workbuddy-home DIRECTORY] [--data-dir DIRECTORY] [--report FILE] [--session-monitor | --speed-monitor | --log FILE.jsonl ...]");
             return 2;
         }
         if (collectOnly)
@@ -79,7 +81,7 @@ internal static class Program
             try
             {
                 var report = History.HistoryCollector.Collect(home ?? Core.SessionCatalog.DefaultHome, data,
-                    new Progress<History.ScanProgress>(p => { if (p.Done % 50 == 0) Console.WriteLine(p.Message); }), verifyUnchanged: verifySources, antigravityHome: antigravityHome);
+                    new Progress<History.ScanProgress>(p => { if (p.Done % 50 == 0) Console.WriteLine(p.Message); }), verifyUnchanged: verifySources, antigravityHome: antigravityHome, workbuddyHome: workbuddyHome);
                 string json = JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true });
                 string output = reportPath ?? Path.Combine(data, "last-run.json");
                 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
@@ -95,9 +97,9 @@ internal static class Program
         using var instance = dashboardMode ? new DashboardInstance(home ?? Core.SessionCatalog.DefaultHome, data, waitMs: waitPid is not null ? 5000 : 0) : null;
         if (instance is { IsPrimary: false }) { instance.SignalActivation(); return 0; }
         ThemeService.Configure(History.HistorySettings.Load(data).DarkMode);
-        using Form window = speedMonitor ? new SpeedWindow(home ?? Core.SessionCatalog.DefaultHome, logs: logs.ToArray(), antigravityHome: antigravityHome) : smokeTest || sessionMonitor || logs.Count > 0
-            ? new MainWindow(collect: !smokeTest, home, logs.ToArray(), History.HistorySettings.Load(data), antigravityHome: antigravityHome)
-            : new UsageDashboard(home ?? Core.SessionCatalog.DefaultHome, data, capturePath, antigravityHome: antigravityHome, enableAutoUpdateCheck: dashboardMode);
+        using Form window = speedMonitor ? new SpeedWindow(home ?? Core.SessionCatalog.DefaultHome, logs: logs.ToArray(), antigravityHome: antigravityHome, workbuddyHome: workbuddyHome) : smokeTest || sessionMonitor || logs.Count > 0
+            ? new MainWindow(collect: !smokeTest, home, logs.ToArray(), History.HistorySettings.Load(data), antigravityHome: antigravityHome, workbuddyHome: workbuddyHome)
+            : new UsageDashboard(home ?? Core.SessionCatalog.DefaultHome, data, capturePath, antigravityHome: antigravityHome, enableAutoUpdateCheck: dashboardMode, workbuddyHome: workbuddyHome);
         bool shown = false;
         bool handleCreated = false;
 

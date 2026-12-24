@@ -11,7 +11,7 @@ internal sealed class UsageDashboard : ThemedForm
 {
     private static readonly string ProductVersionLabel = typeof(UsageDashboard).Assembly.GetName().Version!.ToString(3);
     private readonly string home, dataDirectory;
-    private readonly string? capturePath, antigravityHome;
+    private readonly string? capturePath, antigravityHome, workbuddyHome;
     private const int QuotaPageIndex = 4;
     private readonly QuotaHistoryPage quotaPage;
     private readonly HomeOverviewSurface homeOverview = new();
@@ -25,6 +25,7 @@ internal sealed class UsageDashboard : ThemedForm
     private bool viewingHome = true;
     private bool viewingQuota;
     private bool hasToolChoices;
+    private bool hasWorkBuddy;
     private readonly CancellationTokenSource stop = new();
     private readonly ComboBox range = Choice(120, "统计日期"), models = Choice(170, "模型"), projects = Choice(220, "项目");
     private readonly ChoiceSegments agents = new() { AccessibleName = "会话类别" };
@@ -108,14 +109,15 @@ internal sealed class UsageDashboard : ThemedForm
     private SessionUsage[] tree = [];
     public bool LoadedHistory { get; private set; }
 
-    public UsageDashboard(string home, string dataDirectory, string? capturePath = null, TimeProvider? clock = null, string? antigravityHome = null, bool enableAutoUpdateCheck = false)
+    public UsageDashboard(string home, string dataDirectory, string? capturePath = null, TimeProvider? clock = null, string? antigravityHome = null, bool enableAutoUpdateCheck = false, string? workbuddyHome = null)
     {
         Icon = AppBranding.WindowIcon;
-        this.home = home; this.dataDirectory = dataDirectory; this.capturePath = capturePath; this.antigravityHome = antigravityHome; this.enableAutoUpdateCheck = enableAutoUpdateCheck;
+        this.home = home; this.dataDirectory = dataDirectory; this.capturePath = capturePath; this.antigravityHome = antigravityHome; this.workbuddyHome = workbuddyHome; this.enableAutoUpdateCheck = enableAutoUpdateCheck;
         speedSampler = new(home, dataDirectory);
         this.clock = clock ?? TimeProvider.System;
         refreshSchedule = new(this.clock);
         settings = HistorySettings.Load(dataDirectory);
+        hasWorkBuddy = Core.WorkBuddyPaths.ResolveHome(home, workbuddyHome, settings.IncludeWorkBuddy) is not null;
         if (DashboardStyle.IsDark != settings.DarkMode) ThemeService.Configure(settings.DarkMode);
         Font = Presentation.TextFont(9.5f); ForeColor = DashboardStyle.Ink; BackColor = DashboardStyle.Ground;
         Text = "Agent Token Monitor · 每日用量"; StartPosition = FormStartPosition.CenterScreen;
@@ -234,7 +236,7 @@ internal sealed class UsageDashboard : ThemedForm
             BackColor = HomeOverviewSurface.WarmGround
         };
         homeRangeSeg.Margin = new Padding(0, 0, 12, 0);
-        homeToolsSeg.Items.AddRange(["全部工具", "Codex", "Antigravity"]);
+        homeToolsSeg.Items.AddRange(hasWorkBuddy ? ["全部工具", "Codex", "Antigravity", "WorkBuddy"] : ["全部工具", "Codex", "Antigravity"]);
         homeToolsSeg.SelectedIndex = 0;
         homeToolsSeg.Margin = Padding.Empty;
         homeLeftControls.Controls.AddRange([homeRangeSeg, homeToolsSeg]);
@@ -293,7 +295,7 @@ internal sealed class UsageDashboard : ThemedForm
         quotaLayout.Controls.Add(quotaHeader, 0, 0);
         quotaLayout.Controls.Add(quotaPage, 0, 1);
         refreshQuota.Click += async (_, _) => await RefreshQuotaByUserAsync();
-        tools.Items.AddRange(["全部工具", "Codex", "Antigravity"]); tools.SelectedIndex = 0; tools.Margin = new Padding(14, 1, 0, 0);
+        tools.Items.AddRange(hasWorkBuddy ? ["全部工具", "Codex", "Antigravity", "WorkBuddy"] : ["全部工具", "Codex", "Antigravity"]); tools.SelectedIndex = 0; tools.Margin = new Padding(14, 1, 0, 0);
         backToHomeButton.AccessibleName = "返回用量总览主页";
         backToHomeButton.Height = 30;
         backToHomeButton.Margin = new Padding(0, 3, 10, 0);
@@ -983,7 +985,7 @@ internal sealed class UsageDashboard : ThemedForm
         metrics.CostCardClicked += OpenSubscriptionDialog;
         exactNumbers.CheckedChanged += (_, _) => { if (binding) return; settings.CompactNumbers = !exactNumbers.Checked; settings.Save(dataDirectory); RenderNumbers(); };
         schedule.Click += (_, _) => { using var dialog = new ScheduleDialog(home, dataDirectory, settings); dialog.ShowDialog(this); };
-        legacy.Click += (_, _) => new MainWindow(home: home, displaySettings: settings, antigravityHome: antigravityHome).Show(this);
+        legacy.Click += (_, _) => new MainWindow(home: home, displaySettings: settings, antigravityHome: antigravityHome, workbuddyHome: workbuddyHome).Show(this);
         speed.Click += (_, _) => ShowSpeedWindow();
         tabs.SelectedIndexChanged += (_, _) => { projectView.Visible = tabs.SelectedIndex == 1; modelView.Visible = chartModelsButton.Visible = tabs.SelectedIndex == 2; onlyMajorModels.Enabled = chartModelsButton.Enabled = modelView.SelectedIndex != 2; EnsureCurrentTab(); AdaptHeight(); UpdateTrend(); };
         sessionGrid.CurrentCellChanged += (_, _) => UpdateTrend();
@@ -1083,7 +1085,7 @@ internal sealed class UsageDashboard : ThemedForm
     internal void OpenDailyDetails() => openDailyDetails();
     internal void ShowSpeedWindow()
     {
-        if (speedWindow is null || speedWindow.IsDisposed) { speedWindow = new SpeedWindow(home, antigravityHome: antigravityHome); speedWindow.Show(); }
+        if (speedWindow is null || speedWindow.IsDisposed) { speedWindow = new SpeedWindow(home, antigravityHome: antigravityHome, workbuddyHome: workbuddyHome); speedWindow.Show(); }
         else { if (speedWindow.WindowState == FormWindowState.Minimized) speedWindow.WindowState = FormWindowState.Normal; speedWindow.Activate(); }
     }
     private void AddTab(string text, DataGridView child, GridEmptyOverlay overlay)
@@ -1143,7 +1145,26 @@ internal sealed class UsageDashboard : ThemedForm
     private const string PreviousSubscriptionRangeLabel = "上个会员周期";
     private static bool IsSubscriptionRange(object? item) =>
         Equals(item, SubscriptionRangeLabel) || Equals(item, PreviousSubscriptionRangeLabel);
-    private string? CurrentToolFilter => tools.SelectedIndex == 1 ? "Codex" : tools.SelectedIndex == 2 ? "Antigravity" : null;
+    private string? CurrentToolFilter => tools.SelectedItem?.ToString() switch
+    {
+        "Codex" => "Codex",
+        "Antigravity" => "Antigravity",
+        "WorkBuddy" => "WorkBuddy",
+        _ => null
+    };
+    private void SyncToolOptions()
+    {
+        string[] desired = hasWorkBuddy ? ["全部工具", "Codex", "Antigravity", "WorkBuddy"] : ["全部工具", "Codex", "Antigravity"];
+        string current = tools.SelectedItem?.ToString() ?? "全部工具";
+        bool sameTools = tools.Items.Count == desired.Length
+            && Enumerable.Range(0, desired.Length).All(i => Equals(tools.Items[i]?.ToString(), desired[i]));
+        if (!sameTools)
+            tools.ReplaceItems(desired, item => Equals(item?.ToString(), current));
+        bool sameHomeTools = homeToolsSeg.Items.Count == desired.Length
+            && Enumerable.Range(0, desired.Length).All(i => Equals(homeToolsSeg.Items[i]?.ToString(), desired[i]));
+        if (!sameHomeTools)
+            homeToolsSeg.ReplaceItems(desired, item => Equals(item?.ToString(), current));
+    }
     private SubscriptionPlan? CurrentViewPrimaryPlan()
     {
         var plans = SubscriptionTracker.ActivePlansForView(settings, CurrentToolFilter, asOf: DateOnly.FromDateTime(ShanghaiToday()));
@@ -1249,7 +1270,16 @@ internal sealed class UsageDashboard : ThemedForm
             {
                 allDays = false;
                 if (tools.Visible)
-                    tools.SelectedIndex = jump.ToolScope switch { "Codex" => 1, "Antigravity" => 2, _ => 0 };
+                {
+                    int scopeIdx = jump.ToolScope switch
+                    {
+                        "Codex" => tools.Items.IndexOf("Codex"),
+                        "Antigravity" => tools.Items.IndexOf("Antigravity"),
+                        "WorkBuddy" => tools.Items.IndexOf("WorkBuddy"),
+                        _ => 0
+                    };
+                    tools.SelectedIndex = scopeIdx >= 0 ? scopeIdx : 0;
+                }
                 SyncSubscriptionRangeOption();
                 if (jump.IsActiveCurrent && range.Items.Contains(SubscriptionRangeLabel))
                     range.SelectedItem = SubscriptionRangeLabel;
@@ -1454,7 +1484,7 @@ internal sealed class UsageDashboard : ThemedForm
         {
             var scan = await Task.Run(() =>
             {
-                var r = HistoryCollector.Collect(home, dataDirectory, speedSampler, progressReporter, stop.Token, verifySources, antigravityHome);
+                var r = HistoryCollector.Collect(home, dataDirectory, speedSampler, progressReporter, stop.Token, verifySources, antigravityHome, workbuddyHome);
                 return (Report: r, DataVersion: UsageStore.ReadCommittedRevision(dataDirectory));
             }, stop.Token);
             bool needsReload = false;
@@ -1543,7 +1573,7 @@ internal sealed class UsageDashboard : ThemedForm
             {
                 using var store = new UsageStore(dataDirectory);
                 var snapshot = store.ReadSnapshot();
-                return (snapshot.Records, Report: store.LastReport(), Titles: HistoryCollector.Titles(home, antigravityHome), snapshot.Pending, snapshot.Sources, DataVersion: snapshot.Revision);
+                return (snapshot.Records, Report: store.LastReport(), Titles: HistoryCollector.Titles(home, antigravityHome, workbuddyHome), snapshot.Pending, snapshot.Sources, DataVersion: snapshot.Revision);
             }, stop.Token);
             Task? presentation = null;
             await RunOnUiAsync(() =>
@@ -1568,12 +1598,14 @@ internal sealed class UsageDashboard : ThemedForm
         var projectGroupsMap = new Dictionary<string, (string FirstPath, long MaxAt, HashSet<string> Dirs)>(StringComparer.Ordinal);
         var presentRoles = new HashSet<string>(StringComparer.Ordinal);
         bool hasAntigravity = false;
+        bool hasWorkBuddyRecords = false;
 
         // Single pass over all records instead of four separate LINQ passes.
         for (int i = 0; i < all.Length; i++)
         {
             var e = all[i];
             if (e.IsAntigravity) hasAntigravity = true;
+            else if (e.IsWorkBuddy) hasWorkBuddyRecords = true;
             long atVal = e.At ?? long.MinValue;
             if (!modelLatest.TryGetValue(e.Model, out long mMax) || atVal > mMax) modelLatest[e.Model] = atVal;
             presentRoles.Add(e.Agent);
@@ -1587,9 +1619,11 @@ internal sealed class UsageDashboard : ThemedForm
             }
         }
 
-        hasToolChoices = hasAntigravity || antigravityHome is not null;
+        hasWorkBuddy = hasWorkBuddyRecords || Core.WorkBuddyPaths.ResolveHome(home, workbuddyHome, settings.IncludeWorkBuddy) is not null;
+        SyncToolOptions();
+        hasToolChoices = hasAntigravity || antigravityHome is not null || hasWorkBuddy;
         tools.Visible = hasToolChoices;
-        // Home always exposes both tools so an unsampled account can show its empty state.
+        // Home always exposes tool choices so an unsampled account can show its empty state.
         if (!hasToolChoices && !viewingHome && tools.SelectedIndex != 0) tools.SelectedIndex = 0;
 
         var modelNames = ModelOrder.SortNames(modelLatest.Select(kv => (kv.Key, kv.Value)));
@@ -1695,7 +1729,7 @@ internal sealed class UsageDashboard : ThemedForm
         var filter = new HistoryFilter(allDays ? null : first.Value.ToString("yyyy-MM-dd"), allDays ? null : last.Value.ToString("yyyy-MM-dd"),
             (models.SelectedItem as ChoiceItem)?.Value, (projects.SelectedItem as ChoiceItem)?.Value, (agents.SelectedItem as ChoiceItem)?.Value, search.Text.Trim(),
             sources.SelectedIndex == 1 ? UsageSource.Logs : sources.SelectedIndex == 2 ? UsageSource.Realtime : null,
-            tools.SelectedIndex == 1 ? "Codex" : tools.SelectedIndex == 2 ? "Antigravity" : null);
+            CurrentToolFilter);
         var records = all; var options = settings.Clone(); var names = titles;
         int tabIndex = tabs.SelectedIndex;
         int hours = new[] { -1, 0, 1, 3, 6, 12 }[Math.Max(0, granularity.SelectedIndex)];
@@ -1839,9 +1873,16 @@ internal sealed class UsageDashboard : ThemedForm
             string end = first.Length == 10 && last.Length == 10 && first[..4] == last[..4] ? last[5..] : last;
             caption += first == last ? $" · {first}" : $" · {first} — {end}";
         }
+        int agRequests = 0, wbRequests = 0;
+        for (int i = 0; i < proj.Selected.Length; i++)
+        {
+            if (proj.Selected[i].IsAntigravity) agRequests++;
+            else if (proj.Selected[i].IsWorkBuddy) wbRequests++;
+        }
         return new(caption, proj.Totals, proj.Cost, current?.Totals.Build() ?? UsageTotals.Empty,
             current?.Cost.Build() ?? CostSummary.Empty, subscriptions, heatmap,
-            SpeedTierSummary.Build(proj.Selected, options.TreatAllReviewFree), options.CompactNumbers);
+            SpeedTierSummary.Build(proj.Selected, options.TreatAllReviewFree), options.CompactNumbers,
+            agRequests, wbRequests);
     }
     private void EnsureSessionsMaterialized()
     {

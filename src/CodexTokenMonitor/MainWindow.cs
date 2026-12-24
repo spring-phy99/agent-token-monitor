@@ -38,6 +38,7 @@ internal sealed class MainWindow : ThemedForm
     private volatile Selection selection = new("latest");
     private volatile string requestedHome;
     private volatile string? requestedAntigravityHome;
+    private volatile string? requestedWorkBuddyHome;
     private volatile string[] requestedLogs;
     private int refreshVersion;
     private int postPending;
@@ -51,13 +52,14 @@ internal sealed class MainWindow : ThemedForm
     private readonly HistorySettings displaySettings;
     private readonly HoverTip valueTooltip = new();
 
-    public MainWindow(bool collect = true, string? home = null, string[]? logs = null, HistorySettings? displaySettings = null, string? antigravityHome = null)
+    public MainWindow(bool collect = true, string? home = null, string[]? logs = null, HistorySettings? displaySettings = null, string? antigravityHome = null, string? workbuddyHome = null)
     {
         Icon = AppBranding.WindowIcon;
         this.collect = collect;
         this.displaySettings = displaySettings ?? HistorySettings.Load(Path.Combine(AppContext.BaseDirectory, "data"));
         requestedHome = home ?? SessionCatalog.DefaultHome;
         requestedAntigravityHome = antigravityHome;
+        requestedWorkBuddyHome = workbuddyHome;
         requestedLogs = logs ?? [];
         Text = "Agent Token Monitor · 单会话用量";
         Font = Presentation.TextFont(9); BackColor = DashboardStyle.Ground; ForeColor = DashboardStyle.Ink;
@@ -220,7 +222,7 @@ internal sealed class MainWindow : ThemedForm
                     version = Volatile.Read(ref refreshVersion);
                     if (catalog is null || catalog.Home != requestedHome || !ReferenceEquals(logs, requestedLogs))
                     {
-                        logs = requestedLogs; catalog = new(requestedHome, logs, requestedAntigravityHome); readingId = null;
+                        logs = requestedLogs; catalog = new(requestedHome, logs, requestedAntigravityHome, requestedWorkBuddyHome); readingId = null;
                         reader?.Dispose(); reader = null; nextDiscovery = DateTime.MinValue;
                     }
                     bool discovery = forced || DateTime.UtcNow >= nextDiscovery;

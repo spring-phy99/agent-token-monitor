@@ -33,6 +33,23 @@ internal static class ModelPalette
         ["gpt-5.3-codex"] = Swatch.FromRgb(0x966418),
         ["gpt-5"] = Swatch.FromRgb(0x6D3B64),
 
+        // WorkBuddy models
+        ["deepseek-v4.1-flash"] = Swatch.FromRgb(0x2563EB),
+        ["hy4-preview"] = Swatch.FromRgb(0x059669),
+        ["hy4-flash-free"] = Swatch.FromRgb(0x14B8A6),
+        ["hy4.1-flash-free"] = Swatch.FromRgb(0x0EA5E9),
+        ["hy4-free"] = Swatch.FromRgb(0x10B981),
+        ["hy4"] = Swatch.FromRgb(0x047857),
+        ["glm-5.3-flash"] = Swatch.FromRgb(0xD97706),
+        ["glm-5.3"] = Swatch.FromRgb(0xB45309),
+        ["step-5-preview"] = Swatch.FromRgb(0x7E22CE),
+        ["minimax-m4"] = Swatch.FromRgb(0xE11D48),
+        ["minimax-m3.1-flash"] = Swatch.FromRgb(0xF43F5E),
+        ["kimi-k3.2-flash"] = Swatch.FromRgb(0x4F46E5),
+        ["kimi-k3-1"] = Swatch.FromRgb(0x6366F1),
+        ["kimi-k3"] = Swatch.FromRgb(0x3730A3),
+        ["space-bunny"] = Swatch.FromRgb(0xEC4899),
+
         // System / neutral buckets
         ["codex-auto-review"] = Swatch.FromRgb(0x868F9E),
         ["其他模型"] = Swatch.FromRgb(0x9BA3B0),

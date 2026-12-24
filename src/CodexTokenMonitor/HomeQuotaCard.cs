@@ -78,7 +78,7 @@ internal sealed class HomeQuotaCard : HomeOverviewCard
         if (ToolExcludesCodex)
         {
             footer = "仅追踪 Codex 本地额度";
-            AccessibleDescription = "仅追踪 Codex 本地额度；Antigravity 不采集额度";
+            AccessibleDescription = $"仅追踪 Codex 本地额度；{tool} 不采集额度";
             Invalidate();
             return;
         }

@@ -5,16 +5,22 @@ namespace CodexTokenMonitor.Core;
 public sealed record SessionInfo(string Id, string Title, string Source, DateTime Updated, string[] Paths)
 {
     public string Tool { get; init; } = "Codex";
-    public override string ToString() => $"{Updated.ToLocalTime():MM-dd HH:mm}  {(Tool == "Antigravity" ? "[AG] " : "")}{Title}  [{Id}]  {Source} ({Paths.Length} 段)";
+    public override string ToString()
+    {
+        string prefix = Tool == "Antigravity" ? "[AG] " : Tool == "WorkBuddy" ? "[WB] " : "";
+        return $"{Updated.ToLocalTime():MM-dd HH:mm}  {prefix}{Title}  [{Id}]  {Source} ({Paths.Length} 段)";
+    }
 }
 
-public sealed class SessionCatalog(string home, string[]? explicitLogs = null, string? antigravityHome = null)
+public sealed class SessionCatalog(string home, string[]? explicitLogs = null, string? antigravityHome = null, string? workbuddyHome = null)
 {
     private readonly Dictionary<string, (long Size, DateTime Write, string Id, string Source)> cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (long Size, DateTime Write, string Title)> wbTitleCache = new(StringComparer.OrdinalIgnoreCase);
     private (long Length, long WriteTicks) agSummaryStamp;
     private Dictionary<string, AntigravitySummary> agSummaries = new(StringComparer.OrdinalIgnoreCase);
     public string Home { get; } = System.IO.Path.GetFullPath(home);
     public string? AntigravityHome { get; } = AntigravityPaths.ResolveHome(home, antigravityHome);
+    public string? WorkBuddyHome { get; } = WorkBuddyPaths.ResolveHome(home, workbuddyHome);
     public int Unreadable { get; private set; }
     public static string DefaultHome => Environment.GetEnvironmentVariable("CODEX_HOME") is { Length: > 0 } custom
         ? custom : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
@@ -134,6 +140,44 @@ public sealed class SessionCatalog(string home, string[]? explicitLogs = null, s
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Unreadable++; }
                 }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Unreadable++; }
+        }
+
+        if (explicitLogs is null or { Length: 0 } && WorkBuddyHome is string wbRoot && Directory.Exists(System.IO.Path.Combine(wbRoot, "projects")))
+        {
+            string projRoot = System.IO.Path.Combine(wbRoot, "projects");
+            var dirOpts = new EnumerationOptions { RecurseSubdirectories = false, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+            var liveWbKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (string projDir in Directory.EnumerateDirectories(projRoot, "*", dirOpts))
+                {
+                    token.ThrowIfCancellationRequested();
+                    foreach (string jsonlPath in Directory.EnumerateFiles(projDir, "*.jsonl", dirOpts))
+                    {
+                        token.ThrowIfCancellationRequested();
+                        try
+                        {
+                            var info = new FileInfo(jsonlPath);
+                            if (info.Length == 0) continue;
+                            liveWbKeys.Add(jsonlPath);
+                            string id = System.IO.Path.GetFileNameWithoutExtension(jsonlPath);
+                            string title;
+                            if (wbTitleCache.TryGetValue(jsonlPath, out var cached) && cached.Size == info.Length && cached.Write == info.LastWriteTimeUtc)
+                                title = cached.Title;
+                            else
+                            {
+                                title = WorkBuddyLogReader.ReadTitleFromFile(jsonlPath, token) ?? id;
+                                wbTitleCache[jsonlPath] = (info.Length, info.LastWriteTimeUtc, title);
+                            }
+                            codexSessions.Add(new SessionInfo(id, title, "WorkBuddy", info.LastWriteTimeUtc, [jsonlPath]) { Tool = "WorkBuddy" });
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Unreadable++; }
+                    }
+                }
+                foreach (string stale in wbTitleCache.Keys.Where(k => !liveWbKeys.Contains(k)).ToArray())
+                    wbTitleCache.Remove(stale);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Unreadable++; }
         }

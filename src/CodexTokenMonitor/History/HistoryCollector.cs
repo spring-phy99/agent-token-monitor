@@ -10,14 +10,15 @@ public static class HistoryCollector
 {
     private const string ParserVersion = "history-11-quotas";
     private const string AntigravityVersion = "history-9-effort";
-    private readonly record struct DiscoveredFile(string Path, string Key, bool Compressed, long Length, long WriteTicks, long CreationTicks, bool IsAntigravity = false, string SummaryTag = "");
+    private const string WorkBuddyVersion = "wb-1";
+    private readonly record struct DiscoveredFile(string Path, string Key, bool Compressed, long Length, long WriteTicks, long CreationTicks, bool IsAntigravity = false, string SummaryTag = "", bool IsWorkBuddy = false);
     private sealed record ProbeOutcome(DiscoveredFile File, string? Previous, string? Fingerprint, bool Unchanged, bool UpgradeFingerprint, ScanFailure? Failure);
 
-    public static ScanReport Collect(string home, string dataDirectory, IProgress<ScanProgress>? progress = null, CancellationToken token = default, bool verifyUnchanged = false, string? antigravityHome = null)
-        => Collect(home, dataDirectory, new CodexSpeedSampler(home, dataDirectory), progress, token, verifyUnchanged, antigravityHome);
+    public static ScanReport Collect(string home, string dataDirectory, IProgress<ScanProgress>? progress = null, CancellationToken token = default, bool verifyUnchanged = false, string? antigravityHome = null, string? workbuddyHome = null)
+        => Collect(home, dataDirectory, new CodexSpeedSampler(home, dataDirectory), progress, token, verifyUnchanged, antigravityHome, workbuddyHome);
 
     internal static ScanReport Collect(string home, string dataDirectory, CodexSpeedSampler speedSampler, IProgress<ScanProgress>? progress,
-        CancellationToken token, bool verifyUnchanged, string? antigravityHome)
+        CancellationToken token, bool verifyUnchanged, string? antigravityHome, string? workbuddyHome = null)
     {
         string identity = UsageEntry.Hash(Path.GetFullPath(dataDirectory).ToUpperInvariant())[..24];
         using var gate = new Mutex(false, "Local\\CodexTokenMonitor.History." + identity);
@@ -29,12 +30,13 @@ public static class HistoryCollector
             var watch = Stopwatch.StartNew();
             var settings = HistorySettings.Load(dataDirectory);
             string? resolvedAg = Core.AntigravityPaths.ResolveHome(home, antigravityHome, settings.IncludeAntigravity);
+            string? resolvedWb = Core.WorkBuddyPaths.ResolveHome(home, workbuddyHome, settings.IncludeWorkBuddy);
             using var store = new UsageStore(dataDirectory);
             speedSampler.Poll(token, store);
             var known = store.Fingerprints();
             string auditDay = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd");
             bool audit = verifyUnchanged || store.Metadata("last_source_audit") != auditDay;
-            var codexFiles = DiscoverWithMetadata(home, allowMissing: resolvedAg is not null);
+            var codexFiles = DiscoverWithMetadata(home, allowMissing: resolvedAg is not null || resolvedWb is not null);
             var agSummaryResult = resolvedAg is not null
                 ? Core.AntigravityDbReader.ReadSummariesDetailed(resolvedAg, token)
                 : null;
@@ -47,7 +49,10 @@ public static class HistoryCollector
             var agFiles = resolvedAg is not null && !agSummaryFailed
                 ? DiscoverAntigravityWithMetadata(resolvedAg, agSummaries)
                 : [];
-            var files = agFiles.Length == 0 ? codexFiles : [.. codexFiles, .. agFiles];
+            var wbFiles = resolvedWb is not null
+                ? DiscoverWorkBuddyWithMetadata(resolvedWb)
+                : [];
+            var files = agFiles.Length == 0 && wbFiles.Length == 0 ? codexFiles : [.. codexFiles, .. agFiles, .. wbFiles];
             int totalFiles = files.Length + (agSummaryFailed ? 1 : 0);
             double discoverySeconds = watch.Elapsed.TotalSeconds, probeSeconds = 0, readSeconds = 0, writeSeconds = 0;
             int updated = 0, unchanged = 0, failed = 0, importedNew = 0;
@@ -145,7 +150,7 @@ public static class HistoryCollector
                     for (int j = 0; j < chunkCount; j++)
                     {
                         var item = toProcess[chunkStart + j];
-                        checkpoints[j] = verifyUnchanged || item.File.Compressed || item.File.IsAntigravity ? null : store.Checkpoint(item.File.Key);
+                        checkpoints[j] = verifyUnchanged || item.File.Compressed || item.File.IsAntigravity || item.File.IsWorkBuddy ? null : store.Checkpoint(item.File.Key);
                     }
 
                     var readResults = new (HistoryReadResult? Result, ScanFailure? Failure)[chunkCount];
@@ -161,6 +166,12 @@ public static class HistoryCollector
                                 var parsedAg = Core.AntigravityDbReader.ReadConversation(f.Path, summary, token);
                                 var history = new ParsedHistory(parsedAg.Entries, new ParseDiagnostics());
                                 return (new HistoryReadResult(history, null, f.Length, false), null);
+                            }
+                            if (f.IsWorkBuddy)
+                            {
+                                var parsedWb = Core.WorkBuddyLogReader.ReadFile(f.Path, token);
+                                var history = new ParsedHistory(parsedWb.Entries, parsedWb.Diagnostics);
+                                return (new HistoryReadResult(history, null, parsedWb.BytesRead, false), null);
                             }
                             return (HistoryProjectionReader.Read(f.Path, checkpoint, token), null);
                         }
@@ -281,9 +292,11 @@ public static class HistoryCollector
         {
             string fingerprint = f.IsAntigravity
                 ? AntigravityFingerprint(f)
-                : Fingerprint(f.Path, f.Compressed, f.Length, f.WriteTicks, f.CreationTicks);
+                : f.IsWorkBuddy
+                    ? WorkBuddyFingerprint(f)
+                    : Fingerprint(f.Path, f.Compressed, f.Length, f.WriteTicks, f.CreationTicks);
             // Explicit verification always reparses without checkpoints. Head/tail fingerprints are only a daily fast check.
-            if (!verifyUnchanged && (previous == fingerprint || !f.IsAntigravity && previous is not null && CountColons(previous) == 4 && fingerprint.StartsWith(previous + ":", StringComparison.Ordinal)))
+            if (!verifyUnchanged && (previous == fingerprint || !f.IsAntigravity && !f.IsWorkBuddy && previous is not null && CountColons(previous) == 4 && fingerprint.StartsWith(previous + ":", StringComparison.Ordinal)))
                 return new(f, previous, fingerprint, Unchanged: true, UpgradeFingerprint: previous != fingerprint, Failure: null);
             return new(f, previous, fingerprint, Unchanged: false, UpgradeFingerprint: false, Failure: null);
         }
@@ -297,6 +310,43 @@ public static class HistoryCollector
     {
         var (len, ticks) = Core.AntigravityDbReader.WalAwareStamp(f.Path);
         return $"ag:{AntigravityVersion}:{len}:{ticks}:{f.SummaryTag}:{f.CreationTicks}";
+    }
+
+    private static string WorkBuddyFingerprint(DiscoveredFile f)
+    {
+        using var handle = File.OpenHandle(f.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.None);
+        long actualLength = RandomAccess.GetLength(handle);
+        int length = (int)Math.Min(512, actualLength);
+        Span<byte> ends = stackalloc byte[length * 2];
+        if (length > 0)
+        {
+            ReadExact(handle, ends[..length], 0);
+            ReadExact(handle, ends[length..], Math.Max(0, actualLength - length));
+        }
+        Span<byte> digest = stackalloc byte[32];
+        SHA256.HashData(ends, digest);
+        return $"wb:{WorkBuddyVersion}:{actualLength}:{f.WriteTicks}:{Convert.ToHexString(digest)}:{f.CreationTicks}";
+    }
+
+    private static DiscoveredFile[] DiscoverWorkBuddyWithMetadata(string workbuddyHome)
+    {
+        string projectsRoot = Path.Combine(workbuddyHome, "projects");
+        if (!Directory.Exists(projectsRoot)) return [];
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        var list = new List<DiscoveredFile>();
+        var enumerable = new FileSystemEnumerable<DiscoveredFile>(projectsRoot,
+            (ref FileSystemEntry entry) =>
+            {
+                string fullPath = entry.ToFullPath();
+                return new DiscoveredFile(fullPath, Canonical(fullPath), false, entry.Length, entry.LastWriteTimeUtc.Ticks, entry.CreationTimeUtc.Ticks, IsWorkBuddy: true);
+            }, options)
+        {
+            ShouldIncludePredicate = (ref FileSystemEntry entry) => !entry.IsDirectory &&
+                entry.FileName.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase)
+        };
+        foreach (var item in enumerable) list.Add(item);
+        list.Sort(static (a, b) => string.Compare(a.Path, b.Path, StringComparison.OrdinalIgnoreCase));
+        return list.ToArray();
     }
 
     private static DiscoveredFile[] DiscoverAntigravityWithMetadata(string antigravityHome, Dictionary<string, Core.AntigravitySummary> summaries)
@@ -436,6 +486,22 @@ public static class HistoryCollector
     {
         if (previous is null) return false;
         if (f.IsAntigravity) return previous == $"ag:{AntigravityVersion}:{f.Length}:{f.WriteTicks}:{f.SummaryTag}:{f.CreationTicks}";
+        if (f.IsWorkBuddy)
+        {
+            // Format: wb:WorkBuddyVersion:Length:WriteTicks:Hash:CreationTicks
+            ReadOnlySpan<char> wbSpan = previous.AsSpan();
+            int w0 = wbSpan.IndexOf(':'); if (w0 < 0 || !wbSpan[..w0].SequenceEqual("wb")) return false;
+            wbSpan = wbSpan[(w0 + 1)..];
+            int w1 = wbSpan.IndexOf(':'); if (w1 < 0 || !wbSpan[..w1].SequenceEqual(WorkBuddyVersion)) return false;
+            wbSpan = wbSpan[(w1 + 1)..];
+            int w2 = wbSpan.IndexOf(':'); if (w2 < 0 || !long.TryParse(wbSpan[..w2], out long wbLen) || wbLen != f.Length) return false;
+            wbSpan = wbSpan[(w2 + 1)..];
+            int w3 = wbSpan.IndexOf(':'); if (w3 < 0 || !long.TryParse(wbSpan[..w3], out long wbWrite) || wbWrite != f.WriteTicks) return false;
+            wbSpan = wbSpan[(w3 + 1)..];
+            int w4 = wbSpan.IndexOf(':'); if (w4 < 0) return false;
+            ReadOnlySpan<char> wbCreatedSpan = wbSpan[(w4 + 1)..];
+            return wbCreatedSpan.IndexOf(':') < 0 && long.TryParse(wbCreatedSpan, out long wbCreated) && wbCreated == f.CreationTicks;
+        }
         ReadOnlySpan<char> span = previous.AsSpan();
         // Format: ParserVersion:Compressed:Length:WriteTicks:Hash:CreationTicks
         int c0 = span.IndexOf(':'); if (c0 < 0 || !span[..c0].SequenceEqual(ParserVersion)) return false;
@@ -452,7 +518,7 @@ public static class HistoryCollector
         return long.TryParse(createdSpan, out long created) && created == f.CreationTicks;
     }
 
-    public static Dictionary<string, string> Titles(string home, string? antigravityHome = null)
+    public static Dictionary<string, string> Titles(string home, string? antigravityHome = null, string? workbuddyHome = null)
     {
         var result = new Dictionary<string, string>(); string path = Path.Combine(home, "session_index.jsonl");
         if (File.Exists(path))
@@ -481,6 +547,15 @@ public static class HistoryCollector
             {
                 if (summary.Title.Length > 0 && !result.ContainsKey(id))
                     result[id] = summary.Title[..Math.Min(summary.Title.Length, 120)];
+            }
+        }
+        string? resolvedWb = Core.WorkBuddyPaths.ResolveHome(home, workbuddyHome);
+        if (resolvedWb is not null)
+        {
+            foreach (var (id, title) in Core.WorkBuddyLogReader.ReadTitles(resolvedWb))
+            {
+                if (title.Length > 0 && !result.ContainsKey(id))
+                    result[id] = title;
             }
         }
         return result;

@@ -9,7 +9,7 @@ public static class BillingPolicy
     // Conservative historical boundary: first full UTC day after the October 6 announcement.
     // The announcement time is not proof of the exact billing rollout time on that day.
     public static readonly long FreeReviewFrom = DateTimeOffset.Parse("2026-10-07T00:00:00Z").ToUnixTimeMilliseconds();
-    public static bool IsReview(UsageEntry entry) => !entry.IsAntigravity
+    public static bool IsReview(UsageEntry entry) => entry.IsCodex
         && (entry.Model.Equals("codex-auto-review", StringComparison.OrdinalIgnoreCase)
             || entry.Context.AgentKind.Equals("guardian", StringComparison.OrdinalIgnoreCase));
     public static ChargeKind Classify(UsageEntry entry)
