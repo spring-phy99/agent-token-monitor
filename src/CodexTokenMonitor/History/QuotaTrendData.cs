@@ -31,7 +31,20 @@ internal readonly record struct QuotaTrendPoint(DateTimeOffset At, double? Perce
 }
 
 internal sealed record QuotaPoolTrend(string Tool, string Pool, string Label, QuotaWindowTrend FiveHour,
-    QuotaWindowTrend Weekly, bool AmbiguousAccount = false);
+    QuotaWindowTrend Weekly, bool AmbiguousAccount = false, int PrimaryWindowMinutes = 10080);
+
+internal sealed record WorkBuddyCreditModel(string Model, double Credits, int Requests);
+internal sealed record WorkBuddyCreditDay(string Day, double Credits, int Requests);
+internal sealed record WorkBuddyCreditSummary(
+    double TotalCredits,
+    double TodayCredits,
+    double Last7DaysCredits,
+    double Last30DaysCredits,
+    int ChargedRequests,
+    DateTimeOffset? FirstAt,
+    DateTimeOffset? LatestAt,
+    WorkBuddyCreditModel[] TopModels,
+    WorkBuddyCreditDay[] DailyTotals);
 
 internal sealed class QuotaWindowTrend(QuotaTrendPoint? latest, QuotaTrendPoint[] points)
 {
@@ -99,7 +112,8 @@ internal sealed class QuotaWindowTrend(QuotaTrendPoint? latest, QuotaTrendPoint[
     }
 }
 
-internal sealed record QuotaTrendData(DateTimeOffset AsOf, IReadOnlyList<QuotaPoolTrend> Pools, bool IncludesFullHistory = false)
+internal sealed record QuotaTrendData(DateTimeOffset AsOf, IReadOnlyList<QuotaPoolTrend> Pools, bool IncludesFullHistory = false,
+    WorkBuddyCreditSummary? WorkBuddyCredits = null)
 {
     private static readonly (string Tool, string Pool, string Label)[] Primary =
         [("Codex", "codex", "Codex")];
@@ -118,6 +132,7 @@ internal sealed record QuotaTrendData(DateTimeOffset AsOf, IReadOnlyList<QuotaPo
     {
         string file = Path.Combine(dataDirectory, "usage.sqlite");
         if (!File.Exists(file)) return Empty(now, fullHistory);
+        var settings = HistorySettings.Load(dataDirectory);
         using var db = new SqliteConnection(new SqliteConnectionStringBuilder
             { DataSource = file, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 2 }.ToString());
         db.Open();
@@ -127,9 +142,10 @@ internal sealed record QuotaTrendData(DateTimeOffset AsOf, IReadOnlyList<QuotaPo
         cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='quota_observations'";
         if (cmd.ExecuteScalar() is null) return Empty(now, fullHistory);
         var pools = Empty(now).Pools.ToDictionary(p => (p.Tool, p.Pool));
-        foreach (string tool in new[] { "Codex" })
+        var toolsToRead = settings.IncludeWorkBuddy ? new[] { "Codex", "WorkBuddy" } : new[] { "Codex" };
+        foreach (string tool in toolsToRead)
         {
-            long historyStart = tool == "Codex" ? UsageCalendar.HistoricalTargetStart.ToUnixTimeMilliseconds() : long.MinValue;
+            long historyStart = tool == "Codex" ? UsageCalendar.HistoricalTargetStart.ToUnixTimeMilliseconds() : 0L;
             cmd.Parameters.Clear();
             cmd.Parameters.AddWithValue("$tool", tool);
             cmd.Parameters.AddWithValue("$now", now.ToUnixTimeMilliseconds());
@@ -154,11 +170,17 @@ internal sealed record QuotaTrendData(DateTimeOffset AsOf, IReadOnlyList<QuotaPo
             // The latest identified account and the independent anonymous samples are separate streams.
             // An old unknown window is never a substitute for the newest account observation.
             cmd.Parameters.AddWithValue("$account", account);
-            cmd.CommandText = """
-                SELECT account_key,pool,minutes,MAX(at_ms) FROM quota_observations INDEXED BY quota_stream WHERE tool=$tool
-                    AND account_key IN ($account,'') AND minutes IN (300,10080) AND at_ms BETWEEN $historyStart AND $now
-                    GROUP BY account_key,pool,minutes
-                """;
+            cmd.CommandText = tool == "WorkBuddy"
+                ? """
+                    SELECT account_key,pool,minutes,MAX(at_ms) FROM quota_observations INDEXED BY quota_stream WHERE tool=$tool
+                        AND account_key IN ($account,'') AND minutes IN (300,1440,10080) AND at_ms BETWEEN $historyStart AND $now
+                        GROUP BY account_key,pool,minutes
+                    """
+                : """
+                    SELECT account_key,pool,minutes,MAX(at_ms) FROM quota_observations INDEXED BY quota_stream WHERE tool=$tool
+                        AND account_key IN ($account,'') AND minutes IN (300,10080) AND at_ms BETWEEN $historyStart AND $now
+                        GROUP BY account_key,pool,minutes
+                    """;
             var streams = new List<(string Scope, string Pool, int Minutes, long Last)>();
             using (var reader = cmd.ExecuteReader())
                 while (reader.Read()) streams.Add((reader.GetString(0), reader.GetString(1), reader.GetInt32(2), reader.GetInt64(3)));
@@ -202,12 +224,88 @@ internal sealed record QuotaTrendData(DateTimeOffset AsOf, IReadOnlyList<QuotaPo
                 if (!pools.TryGetValue(key, out var pool))
                 {
                     if (latest is null && points.Count == 0) continue;
-                    pool = new(tool, key.Pool, $"{tool} · {key.Pool}", QuotaWindowTrend.Empty, QuotaWindowTrend.Empty);
+                    pool = new(tool, key.Pool, $"{tool} · {key.Pool}", QuotaWindowTrend.Empty, QuotaWindowTrend.Empty,
+                        PrimaryWindowMinutes: tool == "WorkBuddy" ? group.Key.Minutes : 10080);
                 }
-                pools[key] = group.Key.Minutes == 300 ? pool with { FiveHour = window } : pool with { Weekly = window };
+                pools[key] = group.Key.Minutes == 300
+                    ? pool with { FiveHour = window }
+                    : pool with { Weekly = window, PrimaryWindowMinutes = group.Key.Minutes };
             }
         }
-        return new(now, pools.Values.ToArray(), fullHistory);
+        var orderedPools = pools.Values
+            .OrderBy(p => p.Tool == "Codex" ? 0 : 1)
+            .ThenBy(p => p.Tool == "Codex" && p.Pool == "codex" ? 0 : 1)
+            .ThenByDescending(p => (p.Weekly.Latest?.At ?? p.FiveHour.Latest?.At ?? DateTimeOffset.MinValue))
+            .ThenBy(p => p.Label, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var wbCredits = settings.IncludeWorkBuddy ? ReadWorkBuddyCredits(db, tx, now, fullHistory) : null;
+        return new(now, orderedPools, fullHistory, wbCredits);
+    }
+
+    private static WorkBuddyCreditSummary? ReadWorkBuddyCredits(SqliteConnection db, SqliteTransaction tx, DateTimeOffset now, bool fullHistory)
+    {
+        using var check = db.CreateCommand();
+        check.Transaction = tx;
+        check.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='workbuddy_credits'";
+        if (check.ExecuteScalar() is null) return null;
+
+        int todayDayNum = UsageCalendar.DayNumberFromMs(now.ToUnixTimeMilliseconds());
+        int last7Start = todayDayNum - 6;
+        int last30Start = todayDayNum - 29;
+        long nowMs = now.ToUnixTimeMilliseconds();
+
+        double total = 0, today = 0, last7 = 0, last30 = 0;
+        int count = 0;
+        long? firstMs = null, latestMs = null;
+        var byModel = new Dictionary<string, (double Credits, int Requests)>(StringComparer.OrdinalIgnoreCase);
+        var byDay = new Dictionary<int, (double Credits, int Requests)>();
+
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.Parameters.AddWithValue("$now", nowMs);
+        cmd.CommandText = "SELECT at_ms, model, credit FROM workbuddy_credits WHERE at_ms <= $now AND credit > 0;";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            long atMs = reader.GetInt64(0);
+            string model = reader.GetString(1);
+            double credit = reader.GetDouble(2);
+            if (!double.IsFinite(credit) || credit <= 0) continue;
+
+            count++;
+            total += credit;
+            if (!firstMs.HasValue || atMs < firstMs.Value) firstMs = atMs;
+            if (!latestMs.HasValue || atMs > latestMs.Value) latestMs = atMs;
+
+            int dayNum = UsageCalendar.DayNumberFromMs(atMs);
+            if (dayNum == todayDayNum) today += credit;
+            if (dayNum >= last7Start && dayNum <= todayDayNum) last7 += credit;
+            if (dayNum >= last30Start && dayNum <= todayDayNum) last30 += credit;
+
+            var mAcc = byModel.GetValueOrDefault(model);
+            byModel[model] = (mAcc.Credits + credit, mAcc.Requests + 1);
+
+            if (fullHistory || dayNum >= last30Start)
+            {
+                var dAcc = byDay.GetValueOrDefault(dayNum);
+                byDay[dayNum] = (dAcc.Credits + credit, dAcc.Requests + 1);
+            }
+        }
+        if (count == 0) return null;
+
+        var topModels = byModel
+            .OrderByDescending(kv => kv.Value.Credits)
+            .Select(kv => new WorkBuddyCreditModel(kv.Key, kv.Value.Credits, kv.Value.Requests))
+            .ToArray();
+        var dailyTotals = byDay
+            .OrderByDescending(kv => kv.Key)
+            .Select(kv => new WorkBuddyCreditDay(UsageCalendar.DayString(kv.Key), kv.Value.Credits, kv.Value.Requests))
+            .ToArray();
+        return new WorkBuddyCreditSummary(
+            total, today, last7, last30, count,
+            firstMs.HasValue ? DateTimeOffset.FromUnixTimeMilliseconds(firstMs.Value) : null,
+            latestMs.HasValue ? DateTimeOffset.FromUnixTimeMilliseconds(latestMs.Value) : null,
+            topModels, dailyTotals);
     }
 
     private static QuotaTrendPoint ReadPoint(SqliteDataReader reader, bool anonymous)
@@ -225,7 +323,7 @@ internal sealed record QuotaTrendData(DateTimeOffset AsOf, IReadOnlyList<QuotaPo
     private static void Segment(List<QuotaTrendPoint> points, int minutes)
     {
         // Even for one account, intermittent observations do not describe consumption during long gaps.
-        var maxGap = minutes == 300 ? TimeSpan.FromHours(1) : TimeSpan.FromHours(12);
+        var maxGap = minutes == 300 ? TimeSpan.FromHours(1) : minutes == 1440 ? TimeSpan.FromHours(6) : TimeSpan.FromHours(12);
         for (int i = 1; i < points.Count; i++)
         {
             var old = points[i - 1];

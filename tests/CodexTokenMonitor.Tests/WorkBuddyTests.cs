@@ -37,10 +37,10 @@ internal static class WorkBuddyTests
             File.WriteAllLines(mainLog, [
                 $$$"""{"id":"u1","timestamp":{{{t1}}},"type":"message","role":"user","sessionId":"{{{mainSessionId}}}","cwd":"D:\\DemoProject","__codebuddyLocal":{"sensitiveUserInputReviewed":true}} """,
                 $$$"""{"id":"t1","timestamp":{{{t1 + 500}}},"type":"ai-title","aiTitle":"WorkBuddy 文献分析任务","sessionId":"{{{mainSessionId}}}","cwd":"D:\\DemoProject"} """,
-                $$$"""{"id":"f1","timestamp":{{{t1 + 2000}}},"type":"function_call","sessionId":"{{{mainSessionId}}}","cwd":"D:\\DemoProject","providerData":{"conversationRequestId":"req-1","messageId":"msg-1","model":"deepseek-v4.1-flash","requestModelId":"deepseek-v4.1-flash","requestModelName":"DeepSeek-V4.1-Flash","agent":"cli","rawUsage":{"prompt_tokens":10000,"completion_tokens":400,"total_tokens":10400,"cached_tokens":0,"prompt_cache_hit_tokens":7500,"prompt_cache_miss_tokens":2500,"prompt_cache_write_tokens":200,"completion_thinking_tokens":0,"prompt_tokens_details":{"cached_tokens":7500},"completion_tokens_details":{"reasoning_tokens":120} } } } """,
+                $$$"""{"id":"f1","timestamp":{{{t1 + 2000}}},"type":"function_call","sessionId":"{{{mainSessionId}}}","cwd":"D:\\DemoProject","providerData":{"conversationRequestId":"req-1","messageId":"msg-1","model":"deepseek-v4.1-flash","requestModelId":"deepseek-v4.1-flash","requestModelName":"DeepSeek-V4.1-Flash","agent":"cli","rawUsage":{"prompt_tokens":10000,"completion_tokens":400,"total_tokens":10400,"cached_tokens":0,"prompt_cache_hit_tokens":7500,"prompt_cache_miss_tokens":2500,"prompt_cache_write_tokens":200,"completion_thinking_tokens":0,"credit":12.5,"quota":{"model":"deepseek-v4.1-flash","percent":25,"reset_at":"{{{t1 / 1000 + 86400}}}","shared_models":[]},"prompt_tokens_details":{"cached_tokens":7500},"completion_tokens_details":{"reasoning_tokens":120} } } } """,
                 // Duplicate messageId emitted by model-usage (must deduplicate cleanly without double-counting)
-                $$$"""{"id":"f1-dup","timestamp":{{{t1 + 2100}}},"type":"model-usage","sessionId":"{{{mainSessionId}}}","cwd":"D:\\DemoProject","providerData":{"conversationRequestId":"req-1","messageId":"msg-1","model":"deepseek-v4.1-flash","agent":"cli","rawUsage":{"prompt_tokens":10000,"completion_tokens":400,"total_tokens":10400,"prompt_tokens_details":{"cached_tokens":7500},"completion_tokens_details":{"reasoning_tokens":120} } } } """,
-                $$$"""{"id":"m2","timestamp":{{{t2}}},"type":"message","role":"assistant","sessionId":"{{{mainSessionId}}}","cwd":"D:\\DemoProject","providerData":{"conversationRequestId":"req-2","messageId":"msg-2","model":"hy4.1-flash-free","requestModelId":"hy4.1-flash","agent":"cli","rawUsage":{"prompt_tokens":20000,"completion_tokens":600,"total_tokens":20600,"prompt_tokens_details":{"cached_tokens":18000},"completion_tokens_details":{"reasoning_tokens":50} } } } """
+                $$$"""{"id":"f1-dup","timestamp":{{{t1 + 2100}}},"type":"model-usage","sessionId":"{{{mainSessionId}}}","cwd":"D:\\DemoProject","providerData":{"conversationRequestId":"req-1","messageId":"msg-1","model":"deepseek-v4.1-flash","agent":"cli","rawUsage":{"prompt_tokens":10000,"completion_tokens":400,"total_tokens":10400,"credit":12.5,"prompt_tokens_details":{"cached_tokens":7500},"completion_tokens_details":{"reasoning_tokens":120} } } } """,
+                $$$"""{"id":"m2","timestamp":{{{t2}}},"type":"message","role":"assistant","sessionId":"{{{mainSessionId}}}","cwd":"D:\\DemoProject","providerData":{"conversationRequestId":"req-2","messageId":"msg-2","model":"hy4.1-flash-free","requestModelId":"hy4.1-flash","agent":"cli","rawUsage":{"prompt_tokens":20000,"completion_tokens":600,"total_tokens":20600,"credit":0,"quota":{"model":"hy4.1-flash","percent":40,"reset_at":"{{{t2 / 1000 + 86400}}}","shared_models":[]},"prompt_tokens_details":{"cached_tokens":18000},"completion_tokens_details":{"reasoning_tokens":50} } } } """
             ]);
 
             string subLog = Path.Combine(subDir, "agent-sub01.jsonl");
@@ -71,7 +71,7 @@ internal static class WorkBuddyTests
 
             // Append a new message to mainLog and verify re-collection picks it up
             File.AppendAllLines(mainLog, [
-                $$$"""{"id":"m3","timestamp":{{{t3 + 60_000}}},"type":"message","role":"assistant","sessionId":"{{{mainSessionId}}}","cwd":"D:\\DemoProject","providerData":{"conversationRequestId":"req-3","messageId":"msg-3","model":"glm-5.3-flash","agent":"cli","rawUsage":{"prompt_tokens":8000,"completion_tokens":200,"total_tokens":8200,"prompt_tokens_details":{"cached_tokens":4000},"completion_tokens_details":{"reasoning_tokens":0} } } } """
+                $$$"""{"id":"m3","timestamp":{{{t3 + 60_000}}},"type":"message","role":"assistant","sessionId":"{{{mainSessionId}}}","cwd":"D:\\DemoProject","providerData":{"conversationRequestId":"req-3","messageId":"msg-3","model":"glm-5.3-flash","agent":"cli","rawUsage":{"prompt_tokens":8000,"completion_tokens":200,"total_tokens":8200,"credit":3.25,"prompt_tokens_details":{"cached_tokens":4000},"completion_tokens_details":{"reasoning_tokens":0} } } } """
             ]);
             var report3 = HistoryCollector.Collect(codexHome, dataDir, workbuddyHome: wbHome, antigravityHome: agHome);
             Check(report3.Updated == 1 && report3.Records == 4, $"Appended WorkBuddy entry collected (updated={report3.Updated}, records={report3.Records})");
@@ -79,10 +79,30 @@ internal static class WorkBuddyTests
             var titles = HistoryCollector.Titles(codexHome, antigravityHome: agHome, workbuddyHome: wbHome);
             Check(titles.TryGetValue(mainSessionId, out string? foundTitle) && foundTitle == "WorkBuddy 文献分析任务", "HistoryCollector.Titles includes WorkBuddy ai-title");
 
-            // 3. Accounting, speed tier, and subscription scope isolation
+            // 3. Accounting, API pricing, quota trends, credits, speed tier, and subscription scope isolation
             using var store = new UsageStore(dataDir);
             var storedEntries = store.ReadSnapshot().Records;
             Check(storedEntries.Length == 4 && storedEntries.All(e => e.IsWorkBuddy), "UsageStore round-trips WorkBuddy provider context");
+
+            var wbCost = ApiPricing.Estimate(storedEntries, new HistorySettings());
+            Check(wbCost.Priced == 3 && wbCost.Unpriced == 1 && wbCost.Usd > 0m,
+                $"Public API prices cover deepseek-v4.1-flash, hy4.1-flash-free, glm-5.3-flash while leaving unverified kimi-k3 unpriced (priced={wbCost.Priced}, unpriced={wbCost.Unpriced}, usd={wbCost.Usd})");
+
+            var quotaNow = DateTimeOffset.Parse("2026-12-24T12:00:00+08:00");
+            var quotaTrend = QuotaTrendData.Read(dataDir, quotaNow, fullHistory: true);
+            var dsPool = quotaTrend.Pools.FirstOrDefault(p => p.Tool == "WorkBuddy" && p.Pool == "deepseek-v4.1-flash");
+            var hyPool = quotaTrend.Pools.FirstOrDefault(p => p.Tool == "WorkBuddy" && p.Pool == "hy4.1-flash");
+            Check(dsPool is not null && dsPool.PrimaryWindowMinutes == 1440 && dsPool.Weekly.Latest?.Percent == 75,
+                $"WorkBuddy deepseek quota remaining=75% parsed (got {dsPool?.Weekly.Latest?.Percent})");
+            Check(hyPool is not null && hyPool.Weekly.Latest?.Percent == 60,
+                $"WorkBuddy hy4.1-flash quota remaining=60% parsed (got {hyPool?.Weekly.Latest?.Percent})");
+            Check(quotaTrend.WorkBuddyCredits is { ChargedRequests: 2 } wbCred
+                && Math.Abs(wbCred.TotalCredits - 15.75) < 0.001
+                && Math.Abs(wbCred.TodayCredits - 15.75) < 0.001
+                && wbCred.TopModels.Length == 2
+                && wbCred.DailyTotals.Length == 1,
+                $"WorkBuddy credit history deduplicates and sums to 15.75 (got total={quotaTrend.WorkBuddyCredits?.TotalCredits}, reqs={quotaTrend.WorkBuddyCredits?.ChargedRequests})");
+
             var speedSummary = SpeedTierSummary.Build(storedEntries, treatAllReviewFree: false);
             Check(speedSummary.TotalRequests == 0, "SpeedTierSummary excludes WorkBuddy from Codex speed denominator");
 

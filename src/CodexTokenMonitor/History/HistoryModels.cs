@@ -52,7 +52,9 @@ public sealed record ParsedHistory(UsageEntry[] Entries, ParseDiagnostics Diagno
 {
     internal CreditSnapshot[] CreditSnapshots { get; init; } = [];
     internal QuotaObservation[] QuotaObservations { get; init; } = [];
+    internal WorkBuddyCreditCharge[] WorkBuddyCredits { get; init; } = [];
 }
+internal sealed record WorkBuddyCreditCharge(string EventId, long AtMs, string Model, double Credit, double? OriginalCredit);
 public sealed record ScanProgress(int Done, int Total, string Message);
 public sealed record ScanFailure(string Path, string Kind, string Reason);
 public sealed record ScanReport(int Files, int Updated, int Unchanged, int Failed, int MissingSources,

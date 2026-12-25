@@ -15,7 +15,11 @@ public sealed record WorkBuddySessionData(
     double? LastEvent,
     string? LatestModel,
     ParseDiagnostics Diagnostics,
-    long BytesRead);
+    long BytesRead)
+{
+    internal QuotaObservation[] QuotaObservations { get; init; } = [];
+    internal WorkBuddyCreditCharge[] CreditCharges { get; init; } = [];
+}
 
 // Strictly read-only parser for WorkBuddy local JSONL transcripts (~/.workbuddy/projects/**/*.jsonl).
 public static class WorkBuddyLogReader
@@ -42,6 +46,8 @@ public static class WorkBuddyLogReader
         // Deduplicate by messageId within the file (preserving insertion order; later entry wins if both message & model-usage appear).
         var orderedKeys = new List<string>();
         var entriesByKey = new Dictionary<string, UsageEntry>(StringComparer.Ordinal);
+        var creditsByKey = new Dictionary<string, WorkBuddyCreditCharge>(StringComparer.Ordinal);
+        var quotas = new List<QuotaObservation>();
         var samples = new List<Sample>();
         var sampleKeyIndex = new Dictionary<string, int>(StringComparer.Ordinal);
 
@@ -177,6 +183,40 @@ public static class WorkBuddyLogReader
                     orderedKeys.Add(dedupKey);
                 entriesByKey[dedupKey] = entry;
 
+                if (ts is long creditTs)
+                {
+                    double? creditVal = ReadDouble(ru, "credit");
+                    if (creditVal is double c && double.IsFinite(c) && c > 0)
+                    {
+                        double? origCredit = ReadDouble(ru, "original_credit");
+                        creditsByKey[dedupKey] = new WorkBuddyCreditCharge(entryId, creditTs, model, c,
+                            origCredit is double oc && double.IsFinite(oc) && oc > 0 ? oc : null);
+                    }
+                    else
+                    {
+                        creditsByKey.Remove(dedupKey);
+                    }
+
+                    if (ru.TryGetProperty("quota", out var qProp) && qProp.ValueKind == JsonValueKind.Object)
+                    {
+                        string? qModel = LogEvent.Text(qProp, "model");
+                        double? usedPct = ReadDouble(qProp, "percent");
+                        if (!string.IsNullOrWhiteSpace(qModel) && usedPct is double pct && double.IsFinite(pct) && pct is >= 0 and <= 100)
+                        {
+                            double remainingPct = Math.Clamp(100.0 - pct, 0.0, 100.0);
+                            DateTimeOffset? resetsAt = ReadUnixTimestamp(qProp, "reset_at");
+                            quotas.Add(new QuotaObservation(
+                                "WorkBuddy",
+                                "local",
+                                qModel.Trim().ToLowerInvariant(),
+                                1440,
+                                remainingPct,
+                                DateTimeOffset.FromUnixTimeMilliseconds(creditTs),
+                                resetsAt));
+                        }
+                    }
+                }
+
                 if (ts is long sampleTs)
                 {
                     var usage = new Usage(input.Value, cached, output.Value, reasoning);
@@ -204,7 +244,14 @@ public static class WorkBuddyLogReader
         }
 
         var diag = new ParseDiagnostics(Malformed: malformed, InvalidUsage: invalidUsage, MissingTimestamp: missingTimestamp);
-        return new WorkBuddySessionData(sessionId, parentId, title, projectPath, entries, samples.ToArray(), stage, lastEvent, latestModel, diag, bytesRead);
+        var creditCharges = new List<WorkBuddyCreditCharge>(creditsByKey.Count);
+        foreach (string key in orderedKeys)
+            if (creditsByKey.TryGetValue(key, out var ch)) creditCharges.Add(ch);
+        return new WorkBuddySessionData(sessionId, parentId, title, projectPath, entries, samples.ToArray(), stage, lastEvent, latestModel, diag, bytesRead)
+        {
+            QuotaObservations = quotas.ToArray(),
+            CreditCharges = creditCharges.ToArray()
+        };
     }
 
     public static Dictionary<string, string> ReadTitles(string workbuddyHome, CancellationToken token = default)
@@ -287,6 +334,32 @@ public static class WorkBuddyLogReader
     {
         if (!obj.TryGetProperty(child, out var sub) || sub.ValueKind != JsonValueKind.Object) return null;
         return ReadLong(sub, name);
+    }
+
+    private static double? ReadDouble(JsonElement obj, string name)
+    {
+        if (!obj.TryGetProperty(name, out var prop)) return null;
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out double d) && double.IsFinite(d)) return d;
+        if (prop.ValueKind == JsonValueKind.String && double.TryParse(prop.GetString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double parsed) && double.IsFinite(parsed))
+            return parsed;
+        return null;
+    }
+
+    private static DateTimeOffset? ReadUnixTimestamp(JsonElement obj, string name)
+    {
+        if (!obj.TryGetProperty(name, out var prop)) return null;
+        long raw;
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt64(out long n)) raw = n;
+        else if (prop.ValueKind == JsonValueKind.String && long.TryParse(prop.GetString()?.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long s)) raw = s;
+        else return null;
+        if (raw <= 0) return null;
+        try
+        {
+            return raw >= 1_000_000_000_000L
+                ? DateTimeOffset.FromUnixTimeMilliseconds(raw)
+                : DateTimeOffset.FromUnixTimeSeconds(raw);
+        }
+        catch (ArgumentOutOfRangeException) { return null; }
     }
 
     private static long MaxLong(params long?[] values)

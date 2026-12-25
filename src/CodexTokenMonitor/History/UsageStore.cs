@@ -365,6 +365,7 @@ public sealed partial class UsageStore : IDisposable
         command.ExecuteNonQuery();
         SaveCreditSnapshots(transaction, path, incremental, parsed.CreditSnapshots);
         SaveQuotaObservations(transaction, path, incremental, parsed.QuotaObservations);
+        SaveWorkBuddyCredits(transaction, path, incremental, parsed.WorkBuddyCredits);
 
         if (removed is { Count: > 0 })
         {

@@ -10,7 +10,7 @@ public static class HistoryCollector
 {
     private const string ParserVersion = "history-11-quotas";
     private const string AntigravityVersion = "history-9-effort";
-    private const string WorkBuddyVersion = "wb-1";
+    private const string WorkBuddyVersion = "wb-2";
     private readonly record struct DiscoveredFile(string Path, string Key, bool Compressed, long Length, long WriteTicks, long CreationTicks, bool IsAntigravity = false, string SummaryTag = "", bool IsWorkBuddy = false);
     private sealed record ProbeOutcome(DiscoveredFile File, string? Previous, string? Fingerprint, bool Unchanged, bool UpgradeFingerprint, ScanFailure? Failure);
 
@@ -172,7 +172,11 @@ public static class HistoryCollector
                             if (f.IsWorkBuddy)
                             {
                                 var parsedWb = Core.WorkBuddyLogReader.ReadFile(f.Path, token);
-                                var history = new ParsedHistory(parsedWb.Entries, parsedWb.Diagnostics);
+                                var history = new ParsedHistory(parsedWb.Entries, parsedWb.Diagnostics)
+                                {
+                                    QuotaObservations = parsedWb.QuotaObservations,
+                                    WorkBuddyCredits = parsedWb.CreditCharges
+                                };
                                 return (new HistoryReadResult(history, null, parsedWb.BytesRead, false), null);
                             }
                             return (HistoryProjectionReader.Read(f.Path, checkpoint, token), null);

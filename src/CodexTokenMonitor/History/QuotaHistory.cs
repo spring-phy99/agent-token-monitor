@@ -19,6 +19,11 @@ public sealed partial class UsageStore
           PRIMARY KEY(source,tool,account_key,pool,minutes,at_ms,remaining,reset_ms,reset_hint)) WITHOUT ROWID;
         CREATE INDEX IF NOT EXISTS quota_latest ON quota_observations(tool,at_ms DESC,account_key);
         CREATE INDEX IF NOT EXISTS quota_stream ON quota_observations(tool,account_key,pool,minutes,at_ms DESC,remaining,reset_ms);
+        CREATE TABLE IF NOT EXISTS workbuddy_credits(
+          source TEXT NOT NULL, event_id TEXT NOT NULL, at_ms INTEGER NOT NULL,
+          model TEXT NOT NULL, credit REAL NOT NULL, original_credit REAL,
+          PRIMARY KEY(source,event_id)) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS wb_credits_time ON workbuddy_credits(at_ms DESC);
         """);
 
     internal void AppendQuotaObservations(IReadOnlyList<QuotaObservation> snapshots)
@@ -63,7 +68,7 @@ public sealed partial class UsageStore
         command.Prepare();
         foreach (var snapshot in snapshots)
         {
-            if (snapshot.Tool is not ("Codex" or "Antigravity") || string.IsNullOrWhiteSpace(snapshot.Pool)
+            if (snapshot.Tool is not ("Codex" or "Antigravity" or "WorkBuddy") || string.IsNullOrWhiteSpace(snapshot.Pool)
                 || snapshot.WindowMinutes <= 0 || !double.IsFinite(snapshot.RemainingPercent)
                 || snapshot.RemainingPercent is < 0 or > 100) continue;
             tool.Value = snapshot.Tool;
@@ -74,6 +79,40 @@ public sealed partial class UsageStore
             remaining.Value = snapshot.RemainingPercent;
             reset.Value = snapshot.ResetsAt?.ToUnixTimeMilliseconds() ?? NoReset;
             hint.Value = snapshot.ResetsAt.HasValue ? "" : snapshot.ResetHint?.Trim() ?? "";
+            command.ExecuteNonQuery();
+        }
+    }
+
+    private void SaveWorkBuddyCredits(SqliteTransaction transaction, string path, bool incremental, IReadOnlyList<WorkBuddyCreditCharge> charges)
+    {
+        if (incremental && charges.Count == 0) return;
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.Parameters.AddWithValue("$source", path);
+        if (!incremental)
+        {
+            command.CommandText = "DELETE FROM workbuddy_credits WHERE source=$source";
+            command.ExecuteNonQuery();
+        }
+        if (charges.Count == 0) return;
+        command.CommandText = """
+            INSERT OR REPLACE INTO workbuddy_credits(source,event_id,at_ms,model,credit,original_credit)
+            VALUES($source,$id,$at,$model,$credit,$orig)
+            """;
+        var id = command.Parameters.Add("$id", SqliteType.Text);
+        var at = command.Parameters.Add("$at", SqliteType.Integer);
+        var model = command.Parameters.Add("$model", SqliteType.Text);
+        var credit = command.Parameters.Add("$credit", SqliteType.Real);
+        var orig = command.Parameters.Add("$orig", SqliteType.Real);
+        command.Prepare();
+        foreach (var ch in charges)
+        {
+            if (string.IsNullOrWhiteSpace(ch.EventId) || !double.IsFinite(ch.Credit) || ch.Credit <= 0) continue;
+            id.Value = ch.EventId;
+            at.Value = ch.AtMs;
+            model.Value = ch.Model;
+            credit.Value = ch.Credit;
+            orig.Value = ch.OriginalCredit is double oc && double.IsFinite(oc) && oc > 0 ? oc : DBNull.Value;
             command.ExecuteNonQuery();
         }
     }

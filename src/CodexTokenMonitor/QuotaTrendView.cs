@@ -9,14 +9,19 @@ internal sealed class QuotaTrendView : UserControl
     private string? samplingStatus;
     private bool updating;
     private readonly DataGridView summary = DashboardStyle.Grid(
-        ("额度池", 150, false), ("5 小时剩余", 86, true), ("本周剩余", 76, true), ("周额度重置", 104, false), ("最近观测", 106, false));
+        ("额度池", 180, false), ("5 小时剩余", 86, true), ("周期剩余", 82, true), ("重置时间", 104, false), ("最近观测", 106, false));
+    private readonly ChoiceSegments viewMode = new() { AccessibleName = "额度记录视图", Margin = new Padding(0, 0, 12, 0), Visible = false };
     private readonly ChoiceSegments window = new() { AccessibleName = "额度窗口", Margin = new Padding(0, 0, 12, 0) };
     private readonly ChoiceSegments period = new() { AccessibleName = "额度趋势范围", Margin = Padding.Empty };
     private readonly QuotaTrendChart chart = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
+    private readonly WarmIsland trendIsland = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
+    private Panel? creditPanel;
+    private Label? creditSummaryLabel, creditNoteLabel;
+    private DataGridView? creditDayGrid, creditModelGrid;
     private readonly WarmIsland summaryIsland = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
     private readonly RowStyle summaryRow = new(SizeType.Absolute);
 
-    internal bool FullHistorySelected => period.SelectedIndex == 3;
+    internal bool FullHistorySelected => period.SelectedIndex == 3 || (viewMode.Visible && viewMode.SelectedIndex == 1 && !data.IncludesFullHistory);
 
     internal QuotaTrendView(QuotaTrendData data, string? samplingStatus, Func<Task>? requestFullHistory = null)
     {
@@ -52,18 +57,20 @@ internal sealed class QuotaTrendView : UserControl
 
         var controls = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Dock = DockStyle.Top,
             Padding = new Padding(0, 0, 0, 8), BackColor = DashboardStyle.Surface, TabIndex = 1 };
+        viewMode.Items.AddRange(["额度曲线", "WorkBuddy 积分消耗"]);
+        viewMode.SelectedIndex = 0;
         window.Items.AddRange(["每周", "5 小时"]); window.SelectedIndex = 0;
         period.Items.AddRange(["近 24 小时", "近 7 天", "近 30 天"]);
         if (requestFullHistory is not null || data.IncludesFullHistory) period.Items.Add("全部历史");
         period.SelectedIndex = 1;
-        controls.Controls.AddRange([window, period]);
+        controls.Controls.AddRange([viewMode, window, period]);
         chart.TabIndex = 2;
+
         var islands = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = DashboardStyle.Canvas,
             ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
         islands.ColumnStyles.Add(new(SizeType.Percent, 100));
         islands.RowStyles.Add(summaryRow);
         islands.RowStyles.Add(new(SizeType.Percent, 100));
-        var trendIsland = new WarmIsland { Dock = DockStyle.Fill, Margin = Padding.Empty };
         trendIsland.Controls.Add(chart);
         trendIsland.Controls.Add(controls);
         summaryIsland.Controls.Add(summary);
@@ -71,7 +78,18 @@ internal sealed class QuotaTrendView : UserControl
         islands.Controls.Add(trendIsland, 0, 1);
         Controls.Add(islands);
         SizeChanged += (_, _) => FitSummary();
-        summary.CurrentCellChanged += (_, _) => SelectSeries();
+        summary.CurrentCellChanged += (_, _) =>
+        {
+            if (updating) return;
+            if (viewMode.Visible && viewMode.SelectedIndex == 1) viewMode.SelectedIndex = 0;
+            else SelectSeries();
+        };
+        viewMode.SelectedIndexChanged += async (_, _) =>
+        {
+            SyncViewMode();
+            if (viewMode.SelectedIndex == 1 && !this.data.IncludesFullHistory && requestFullHistory is not null)
+                await requestFullHistory();
+        };
         window.SelectedIndexChanged += (_, _) =>
         {
             int defaultPeriod = window.SelectedIndex == 0 ? 1 : 0;
@@ -85,6 +103,54 @@ internal sealed class QuotaTrendView : UserControl
                 await requestFullHistory();
         };
         UpdateSnapshot(data, samplingStatus);
+    }
+
+    private void EnsureCreditPanel()
+    {
+        if (creditPanel is not null) return;
+        creditPanel = new Panel { Dock = DockStyle.Fill, BackColor = DashboardStyle.Surface, Visible = false, Margin = Padding.Empty };
+        creditSummaryLabel = new Label { Dock = DockStyle.Top, AutoSize = false, Height = 38, ForeColor = DashboardStyle.Ink, Font = Presentation.BoldTextFont(9f), TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(2, 0, 2, 0) };
+        creditNoteLabel = new Label { Dock = DockStyle.Top, AutoSize = false, Height = 20, ForeColor = DashboardStyle.Muted, Font = Presentation.TextFont(8f), TextAlign = ContentAlignment.TopLeft, Padding = new Padding(2, 0, 2, 4) };
+        creditDayGrid = DashboardStyle.Grid(("日期 · 北京时间", 118, false), ("计分请求", 80, true), ("消耗积分", 96, true));
+        creditModelGrid = DashboardStyle.Grid(("模型", 160, false), ("计分请求", 76, true), ("消耗积分", 90, true), ("占比", 64, true));
+        creditDayGrid.AccessibleName = "WorkBuddy 每日积分消耗";
+        creditModelGrid.AccessibleName = "WorkBuddy 按模型积分消耗";
+        foreach (var g in new[] { creditDayGrid, creditModelGrid })
+        {
+            g.Dock = DockStyle.Fill;
+            g.ScrollBars = ScrollBars.Vertical;
+            g.AllowUserToResizeColumns = g.AllowUserToResizeRows = false;
+            g.StandardTab = true;
+            foreach (DataGridViewColumn col in g.Columns) col.SortMode = DataGridViewColumnSortMode.NotSortable;
+        }
+        var creditSplit = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, BackColor = DashboardStyle.Surface, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty
+        };
+        creditSplit.ColumnStyles.Add(new(SizeType.Percent, 48));
+        creditSplit.ColumnStyles.Add(new(SizeType.Percent, 52));
+        creditSplit.RowStyles.Add(new(SizeType.Percent, 100));
+        var dayHost = new Panel { Dock = DockStyle.Fill, BackColor = DashboardStyle.Surface, Padding = new Padding(0, 0, 10, 0), Margin = Padding.Empty };
+        dayHost.Controls.Add(creditDayGrid);
+        var modelHost = new Panel { Dock = DockStyle.Fill, BackColor = DashboardStyle.Surface, Padding = new Padding(10, 0, 0, 0), Margin = Padding.Empty };
+        modelHost.Controls.Add(creditModelGrid);
+        creditSplit.Controls.Add(dayHost, 0, 0);
+        creditSplit.Controls.Add(modelHost, 1, 0);
+        creditPanel.Controls.Add(creditSplit);
+        creditPanel.Controls.Add(creditNoteLabel);
+        creditPanel.Controls.Add(creditSummaryLabel);
+        trendIsland.Controls.Add(creditPanel);
+        creditPanel.BringToFront();
+    }
+
+    private void SyncViewMode()
+    {
+        bool showCredits = viewMode.Visible && viewMode.SelectedIndex == 1 && data.WorkBuddyCredits is not null && creditPanel is not null;
+        chart.Visible = !showCredits;
+        if (creditPanel is not null) creditPanel.Visible = showCredits;
+        window.Visible = !showCredits;
+        period.Visible = !showCredits;
+        if (!showCredits) SelectSeries();
     }
 
     private void FitSummary()
@@ -116,15 +182,18 @@ internal sealed class QuotaTrendView : UserControl
                 var row = summary.Rows[i];
                 var pool = data.Pools[i];
                 if (selection is not null && pool.Tool == selection.Tool && pool.Pool == selection.Pool) selectedRow = i;
-                var week = pool.Weekly.Latest;
+                var primary = pool.Weekly.Latest;
                 var five = pool.FiveHour.Latest;
-                var latest = week is { } w && (five is null || w.At >= five.Value.At) ? week : five;
+                var latest = primary is { } w && (five is null || w.At >= five.Value.At) ? primary : five;
+                int primaryMinutes = pool.PrimaryWindowMinutes > 0 ? pool.PrimaryWindowMinutes : 10080;
                 row.Tag = pool;
-                row.SetValues(pool.Label, SummaryPercent(five, pool.AmbiguousAccount, data.AsOf, 300),
-                    SummaryPercent(week, pool.AmbiguousAccount, data.AsOf, 10080),
-                    ResetText(week, data.AsOf), latest is { } p ? ShortTime(p.At) : "—");
-                row.Cells[1].ToolTipText = SampleDetails(five, pool.AmbiguousAccount, data.AsOf, 300);
-                row.Cells[2].ToolTipText = SampleDetails(week, pool.AmbiguousAccount, data.AsOf, 10080);
+                row.SetValues(pool.Label,
+                    pool.Tool == "Codex" ? SummaryPercent(five, pool.AmbiguousAccount, data.AsOf, 300) : "—",
+                    SummaryPercent(primary, pool.AmbiguousAccount, data.AsOf, primaryMinutes),
+                    ResetText(primary, data.AsOf),
+                    latest is { } p ? ShortTime(p.At) : "—");
+                row.Cells[1].ToolTipText = pool.Tool == "Codex" ? SampleDetails(five, pool.AmbiguousAccount, data.AsOf, 300) : "WorkBuddy 额度为 24 小时重置窗口";
+                row.Cells[2].ToolTipText = SampleDetails(primary, pool.AmbiguousAccount, data.AsOf, primaryMinutes);
                 row.Cells[3].ToolTipText = row.Cells[2].ToolTipText;
                 row.Cells[4].ToolTipText = latest is { } last ? "北京时间 " + FullTime(last.At) : "暂无观测";
             }
@@ -132,9 +201,42 @@ internal sealed class QuotaTrendView : UserControl
             FitSummary();
             if (summary.Rows.Count > 0 && summary.CurrentRow?.Index != selectedRow)
                 summary.CurrentCell = summary.Rows[selectedRow].Cells[0];
+
+            bool hasCredits = data.WorkBuddyCredits is { ChargedRequests: > 0 };
+            viewMode.Visible = hasCredits;
+            if (!hasCredits && viewMode.SelectedIndex != 0) viewMode.SelectedIndex = 0;
+            UpdateCreditsView(data.WorkBuddyCredits);
         }
         finally { updating = false; }
-        SelectSeries();
+        SyncViewMode();
+    }
+
+    private void UpdateCreditsView(WorkBuddyCreditSummary? credits)
+    {
+        if (credits is null)
+        {
+            if (creditDayGrid is not null) creditDayGrid.Rows.Clear();
+            if (creditModelGrid is not null) creditModelGrid.Rows.Clear();
+            if (creditSummaryLabel is not null) creditSummaryLabel.Text = "";
+            if (creditNoteLabel is not null) creditNoteLabel.Text = "";
+            return;
+        }
+        EnsureCreditPanel();
+        creditDayGrid!.Rows.Clear();
+        creditModelGrid!.Rows.Clear();
+        string span = credits.FirstAt is { } first && credits.LatestAt is { } latest
+            ? $"{first.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd} — {latest.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd}"
+            : "";
+        creditSummaryLabel!.Text = $"今日 {credits.TodayCredits:N2} · 近 7 天 {credits.Last7DaysCredits:N2} · 近 30 天 {credits.Last30DaysCredits:N2} · 累计 {credits.TotalCredits:N2} 积分（{credits.ChargedRequests:N0} 次计分请求）";
+        creditNoteLabel!.Text = $"数据来源：WorkBuddy 本地日志 rawUsage.credit（{span}）；本地仅记录单次消耗积分，不含账户剩余总余额。";
+        foreach (var day in credits.DailyTotals)
+            creditDayGrid.Rows.Add(day.Day, day.Requests.ToString("N0", CultureInfo.InvariantCulture), day.Credits.ToString("N2", CultureInfo.InvariantCulture));
+        foreach (var m in credits.TopModels)
+        {
+            double share = credits.TotalCredits > 0 ? m.Credits * 100.0 / credits.TotalCredits : 0;
+            creditModelGrid.Rows.Add(m.Model, m.Requests.ToString("N0", CultureInfo.InvariantCulture),
+                m.Credits.ToString("N2", CultureInfo.InvariantCulture), share.ToString("0.#", CultureInfo.InvariantCulture) + "%");
+        }
     }
 
     private void SelectSeries()
@@ -142,15 +244,18 @@ internal sealed class QuotaTrendView : UserControl
         int index = summary.CurrentRow?.Index ?? 0;
         if (updating || (uint)index >= data.Pools.Count) return;
         var pool = data.Pools[index];
-        bool weekly = window.SelectedIndex == 0;
+        bool isWorkBuddy = pool.Tool == "WorkBuddy";
+        window.Enabled = !isWorkBuddy;
+        bool usePrimary = isWorkBuddy || window.SelectedIndex == 0;
         int days = period.SelectedIndex switch { 0 => 1, 2 => 30, _ => 7 };
-        var historyStart = data.RangeStart(pool, weekly);
-        var start = FullHistorySelected ? historyStart : data.AsOf.AddDays(-days);
+        var historyStart = data.RangeStart(pool, usePrimary);
+        var start = period.SelectedIndex == 3 ? historyStart : data.AsOf.AddDays(-days);
         if (pool.Tool == "Codex" && start < historyStart) start = historyStart;
-        bool loading = FullHistorySelected && !data.IncludesFullHistory;
-        var series = weekly ? pool.Weekly : pool.FiveHour;
-        chart.SetSeries(pool.Label + (weekly ? " · 周额度" : " · 5 小时额度"), loading ? null : series, start, data.AsOf,
-            pool.AmbiguousAccount, loading ? "正在读取全部历史…" : null, FullHistorySelected);
+        bool loading = period.SelectedIndex == 3 && !data.IncludesFullHistory;
+        var series = usePrimary ? pool.Weekly : pool.FiveHour;
+        string suffix = isWorkBuddy ? " · 24 小时额度" : (usePrimary ? " · 周额度" : " · 5 小时额度");
+        chart.SetSeries(pool.Label + suffix, loading ? null : series, start, data.AsOf,
+            pool.AmbiguousAccount, loading ? "正在读取全部历史…" : null, period.SelectedIndex == 3);
     }
 
     internal static string SummaryPercent(QuotaTrendPoint? point, bool ambiguousAccount, DateTimeOffset now, int minutes) => point switch

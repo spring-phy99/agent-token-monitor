@@ -208,6 +208,7 @@ internal sealed class UsageDashboard : ThemedForm
             BindFilters();
             SyncSubscriptionRangeOption();
             SetRange();
+            if (viewingQuota && quotaPage is not null) _ = quotaPage.RefreshAsync();
             toast.ShowMessage(next ? $"已开启 {label} 统计" : $"已关闭 {label} 统计（历史记录保留）");
             if (next && hasLoadedOnce && capturePath is null && !busy)
                 _ = RefreshHistory();

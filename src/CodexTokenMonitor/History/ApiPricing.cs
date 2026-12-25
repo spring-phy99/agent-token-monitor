@@ -76,7 +76,19 @@ public static class ApiPricing
         new("gemini-helium", 1.5m, .075m, 7.5m, "https://ai.google.dev/gemini-api/docs/pricing"),
         new("gemini-4-hydrogen", 1.5m, .075m, 7.5m, "https://ai.google.dev/gemini-api/docs/pricing"),
         new("claude-opus-5-5", 4m, .2m, 20m, "https://docs.anthropic.com/en/docs/about-claude/pricing"),
-        new("claude-sonnet-5-5", 2m, .1m, 10m, "https://docs.anthropic.com/en/docs/about-claude/pricing")
+        new("claude-sonnet-5-5", 2m, .1m, 10m, "https://docs.anthropic.com/en/docs/about-claude/pricing"),
+
+        // WorkBuddy / third-party models (public official USD API reference rates)
+        new("deepseek-v4.1-flash", .15m, .003m, .60m, "https://api-docs.deepseek.com/quick_start/pricing"),
+        new("glm-5.3-flash", .15m, .03m, .50m, "https://docs.z.ai/guides/overview/pricing"),
+        new("hy4-preview", .83m, .04m, 2.50m, "https://cloud.tencent.com/document/product/1729/97731"),
+        new("hy4", .83m, .04m, 2.50m, "https://cloud.tencent.com/document/product/1729/97731"),
+        new("hy4-free", .83m, .04m, 2.50m, "https://cloud.tencent.com/document/product/1729/97731"),
+        new("hy4-flash-free", .07m, .07m, .28m, "https://cloud.tencent.com/document/product/1729/97731"),
+        new("hy4.1-flash-free", .07m, .07m, .28m, "https://cloud.tencent.com/document/product/1729/97731"),
+        new("step-5-preview", 1m, .10m, 2.70m, "https://platform.stepfun.com/docs/pricing/details"),
+        new("minimax-m4", .80m, .05m, 3.10m, "https://platform.minimax.io/docs/pricing/pay-as-you-go"),
+        new("kimi-k3.2-flash", .30m, .006m, 1.20m, "https://platform.moonshot.ai/docs/pricing/chat")
     });
 
     public static ModelPrice? Find(string model, HistorySettings settings)
