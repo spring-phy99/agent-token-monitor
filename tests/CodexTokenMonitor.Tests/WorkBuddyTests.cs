@@ -135,10 +135,56 @@ internal static class WorkBuddyTests
                 DashboardTests.Settle(window);
                 Check(home.CurrentData is not null && home.CurrentData.PeriodTotals.Requests == 5 && home.CurrentData.WorkBuddyRequests == 4,
                     $"All-tools view sums Codex + WorkBuddy (got total={home.CurrentData?.PeriodTotals.Requests}, wb={home.CurrentData?.WorkBuddyRequests})");
+
+                // 6. Data source toggle switches (exclude WorkBuddy -> exclude Codex -> last-one guard -> re-enable)
+                var sourcesBtn = controls.OfType<Button>().Single(b => b.AccessibleName == "统计来源");
+                var codexChk = controls.OfType<CheckBox>().Single(c => c.AccessibleName == "统计 Codex 数据");
+                var agChk = controls.OfType<CheckBox>().Single(c => c.AccessibleName == "统计 Antigravity 数据");
+                var wbChk = controls.OfType<CheckBox>().Single(c => c.AccessibleName == "统计 WorkBuddy 数据");
+
+                wbChk.Checked = false;
+                DashboardTests.Settle(window);
+                Check(sourcesBtn.Text == "统计来源 (2/3)", $"Button badge reflects disabled source (got '{sourcesBtn.Text}')");
+                Check(!homeTools.Items.Cast<string>().Contains("WorkBuddy"), "Disabled WorkBuddy removed from top tool switcher");
+                Check(home.CurrentData is not null && home.CurrentData.PeriodTotals.Requests == 1 && home.CurrentData.WorkBuddyRequests == 0,
+                    $"Unchecking WorkBuddy excludes its 4 records from totals (got {home.CurrentData?.PeriodTotals.Requests})");
+                Check(HistorySettings.Load(dataDir).IncludeWorkBuddy == false, "IncludeWorkBuddy=false persisted to settings.json");
+
+                codexChk.Checked = false;
+                DashboardTests.Settle(window);
+                Check(sourcesBtn.Text == "统计来源 (1/3)", $"Button badge shows 1/3 enabled (got '{sourcesBtn.Text}')");
+                Check(home.CurrentData is not null && home.CurrentData.PeriodTotals.Requests == 0,
+                    "Disabling both WorkBuddy and Codex excludes both from totals");
+                Check(quota.AccessibleDescription?.Contains("已关闭 Codex") == true,
+                    "Quota card shows Codex-disabled message when Codex source is unchecked");
+
+                // Guard: attempting to uncheck the last remaining source (Antigravity) must keep it checked
+                agChk.Checked = false;
+                DashboardTests.Settle(window);
+                Check(agChk.Checked && HistorySettings.Load(dataDir).IncludeAntigravity,
+                    "Guard prevents disabling all three data sources simultaneously");
+
+                // Re-enabling WorkBuddy and Codex restores all historical records without loss
+                codexChk.Checked = true;
+                wbChk.Checked = true;
+                DashboardTests.Settle(window);
+                Check(sourcesBtn.Text == "统计来源", $"Re-enabling all sources clears badge (got '{sourcesBtn.Text}')");
+                Check(home.CurrentData is not null && home.CurrentData.PeriodTotals.Requests == 5 && home.CurrentData.WorkBuddyRequests == 4,
+                    $"Re-enabling restores all 5 records without data loss (got {home.CurrentData?.PeriodTotals.Requests})");
                 window.Close();
             });
 
-            Console.WriteLine($"PASS: {checks} WorkBuddy assertions (JSONL parsing, dedup, subagents, incremental collect, scope isolation, live reader, dashboard UI).");
+            // 7. Collector respects IncludeWorkBuddy=false without deleting already-indexed records
+            var pausedSettings = HistorySettings.Load(dataDir);
+            pausedSettings.IncludeWorkBuddy = false;
+            pausedSettings.IncludeCodex = false;
+            pausedSettings.Save(dataDir);
+            var pausedReport = HistoryCollector.Collect(codexHome, dataDir, workbuddyHome: wbHome, antigravityHome: agHome);
+            Check(pausedReport.Failed == 0 && pausedReport.Updated == 0 && pausedReport.Files == 0,
+                $"Collector skips disabled sources cleanly (files={pausedReport.Files}, updated={pausedReport.Updated}, failed={pausedReport.Failed})");
+            Check(store.ReadSnapshot().Records.Length == 5, "Pausing collection preserves existing historical records in SQLite");
+
+            Console.WriteLine($"PASS: {checks} WorkBuddy assertions (JSONL parsing, dedup, subagents, incremental collect, scope isolation, live reader, dashboard UI & source toggles).");
         }
         finally
         {

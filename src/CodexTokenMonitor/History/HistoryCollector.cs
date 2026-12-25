@@ -32,11 +32,13 @@ public static class HistoryCollector
             string? resolvedAg = Core.AntigravityPaths.ResolveHome(home, antigravityHome, settings.IncludeAntigravity);
             string? resolvedWb = Core.WorkBuddyPaths.ResolveHome(home, workbuddyHome, settings.IncludeWorkBuddy);
             using var store = new UsageStore(dataDirectory);
-            speedSampler.Poll(token, store);
+            if (settings.IncludeCodex) speedSampler.Poll(token, store);
             var known = store.Fingerprints();
             string auditDay = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd");
             bool audit = verifyUnchanged || store.Metadata("last_source_audit") != auditDay;
-            var codexFiles = DiscoverWithMetadata(home, allowMissing: resolvedAg is not null || resolvedWb is not null);
+            var codexFiles = settings.IncludeCodex
+                ? DiscoverWithMetadata(home, allowMissing: resolvedAg is not null || resolvedWb is not null)
+                : [];
             var agSummaryResult = resolvedAg is not null
                 ? Core.AntigravityDbReader.ReadSummariesDetailed(resolvedAg, token)
                 : null;

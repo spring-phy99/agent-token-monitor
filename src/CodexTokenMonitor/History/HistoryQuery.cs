@@ -40,6 +40,7 @@ public static class HistoryQuery
         var result = entries.TryGetNonEnumeratedCount(out int count) ? new List<UsageEntry>(count) : new List<UsageEntry>();
         foreach (var entry in entries)
         {
+            if (!settings.IsEntryIncluded(entry)) continue;
             if (hasDateFilter)
             {
                 if (entry.At is not long rawAt) continue;

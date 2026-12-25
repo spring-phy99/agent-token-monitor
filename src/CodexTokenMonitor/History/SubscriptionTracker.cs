@@ -299,15 +299,16 @@ public static class SubscriptionTracker
         if (settings.Subscriptions.Count == 0) return [];
         if (!string.IsNullOrWhiteSpace(toolFilter))
         {
+            if (!settings.IsToolIncluded(toolFilter)) return [];
             var scoped = ActivePlan(settings, toolFilter, asOf);
             return scoped is not null ? [scoped] : [];
         }
         var allScope = ActivePlan(settings, "All", asOf);
         if (allScope is not null) return [allScope];
         var list = new List<SubscriptionPlan>(3);
-        if (ActivePlan(settings, "Codex", asOf) is { } codex) list.Add(codex);
-        if (ActivePlan(settings, "Antigravity", asOf) is { } ag) list.Add(ag);
-        if (ActivePlan(settings, "WorkBuddy", asOf) is { } wb) list.Add(wb);
+        if (settings.IncludeCodex && ActivePlan(settings, "Codex", asOf) is { } codex) list.Add(codex);
+        if (settings.IncludeAntigravity && ActivePlan(settings, "Antigravity", asOf) is { } ag) list.Add(ag);
+        if (settings.IncludeWorkBuddy && ActivePlan(settings, "WorkBuddy", asOf) is { } wb) list.Add(wb);
         return list.ToArray();
     }
 

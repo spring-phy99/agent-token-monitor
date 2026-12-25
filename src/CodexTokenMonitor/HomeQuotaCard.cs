@@ -78,7 +78,9 @@ internal sealed class HomeQuotaCard : HomeOverviewCard
         if (ToolExcludesCodex)
         {
             footer = "仅追踪 Codex 本地额度";
-            AccessibleDescription = $"仅追踪 Codex 本地额度；{tool} 不采集额度";
+            AccessibleDescription = tool == "CodexDisabled"
+                ? "当前已关闭 Codex 统计；可在左侧统计来源中重新开启"
+                : $"仅追踪 Codex 本地额度；{tool} 不采集额度";
             Invalidate();
             return;
         }
@@ -149,9 +151,10 @@ internal sealed class HomeQuotaCard : HomeOverviewCard
             RoundFill(g, inner, U(10), rowColor);
             int pad = U(12);
             int midY = inner.Top + (inner.Height - name.Height - small.Height - U(4)) / 2;
-            Write(g, "仅记录 Codex 本地额度", name, DashboardStyle.Muted,
+            bool codexDisabled = tool == "CodexDisabled";
+            Write(g, codexDisabled ? "当前已关闭 Codex 统计" : "仅记录 Codex 本地额度", name, DashboardStyle.Muted,
                 new(inner.X + pad, midY, Math.Max(1, inner.Width - pad * 2), name.Height), TextFormatFlags.HorizontalCenter);
-            Write(g, "切回「全部工具」或「Codex」查看", small, DashboardStyle.Muted,
+            Write(g, codexDisabled ? "在左侧「统计来源」中重新开启" : "切回「全部工具」或「Codex」查看", small, DashboardStyle.Muted,
                 new(inner.X + pad, midY + name.Height + U(4), Math.Max(1, inner.Width - pad * 2), small.Height), TextFormatFlags.HorizontalCenter);
             Write(g, footer, small, DashboardStyle.Muted, new(Inset, inner.Bottom + U(1), inner.Width, U(21)));
             return;

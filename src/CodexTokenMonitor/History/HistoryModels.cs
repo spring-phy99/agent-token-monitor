@@ -121,8 +121,20 @@ public sealed class HistorySettings
     public bool UseHistoricalDateMerge { get; set; } = true;
     public bool LiveCaptureEnabled { get; set; }
     public int LiveCapturePort { get; set; } = 49675;
+    public bool IncludeCodex { get; set; } = true;
     public bool IncludeAntigravity { get; set; } = true;
     public bool IncludeWorkBuddy { get; set; } = true;
+    public bool IsToolIncluded(string? toolName) => toolName switch
+    {
+        "Antigravity" => IncludeAntigravity,
+        "WorkBuddy" => IncludeWorkBuddy,
+        "Codex" => IncludeCodex,
+        _ => true
+    };
+    public bool IsEntryIncluded(UsageEntry entry) =>
+        entry.IsAntigravity ? IncludeAntigravity
+        : entry.IsWorkBuddy ? IncludeWorkBuddy
+        : IncludeCodex;
     public bool SplitModelByEffort { get; set; }
     public bool AutoCheckUpdates { get; set; } = true;
     public string? SkippedUpdateVersion { get; set; }
@@ -142,6 +154,7 @@ public sealed class HistorySettings
         UseHistoricalDateMerge = UseHistoricalDateMerge,
         LiveCaptureEnabled = LiveCaptureEnabled,
         LiveCapturePort = LiveCapturePort,
+        IncludeCodex = IncludeCodex,
         IncludeAntigravity = IncludeAntigravity,
         IncludeWorkBuddy = IncludeWorkBuddy,
         SplitModelByEffort = SplitModelByEffort,

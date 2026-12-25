@@ -117,7 +117,7 @@ internal sealed class UsageDashboard : ThemedForm
         this.clock = clock ?? TimeProvider.System;
         refreshSchedule = new(this.clock);
         settings = HistorySettings.Load(dataDirectory);
-        hasWorkBuddy = Core.WorkBuddyPaths.ResolveHome(home, workbuddyHome, settings.IncludeWorkBuddy) is not null;
+        hasWorkBuddy = Core.WorkBuddyPaths.ResolveHome(home, workbuddyHome, includeWorkBuddy: true) is not null;
         if (DashboardStyle.IsDark != settings.DarkMode) ThemeService.Configure(settings.DarkMode);
         Font = Presentation.TextFont(9.5f); ForeColor = DashboardStyle.Ink; BackColor = DashboardStyle.Ground;
         Text = "Agent Token Monitor · 每日用量"; StartPosition = FormStartPosition.CenterScreen;
@@ -155,11 +155,13 @@ internal sealed class UsageDashboard : ThemedForm
         checkUpdates.AccessibleName = "检查更新";
         checkUpdates.Click += (_, _) => OpenUpdateDialog(initialResult: null);
         live.Click += async (_, _) => { using var dialog = new LiveCaptureDialog(dataDirectory, settings); dialog.ShowDialog(this); await ReloadAsync(); };
+        var dataSourcesButton = DashboardStyle.Button("统计来源");
+        dataSourcesButton.AccessibleName = "统计来源";
         var settingsButton = DashboardStyle.Button("更多工具");
         var settingsGroup = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = Padding.Empty, Visible = false };
         foreach (var (button, symbol) in new[]
         {
-            (sessionsNav, AppSymbol.Sessions), (legacy, AppSymbol.Sessions), (speed, AppSymbol.Live), (subscription, AppSymbol.Subscription), (statisticsDetails, AppSymbol.Details), (settingsButton, AppSymbol.Settings),
+            (sessionsNav, AppSymbol.Sessions), (legacy, AppSymbol.Sessions), (speed, AppSymbol.Live), (subscription, AppSymbol.Subscription), (dataSourcesButton, AppSymbol.Models), (statisticsDetails, AppSymbol.Details), (settingsButton, AppSymbol.Settings),
             (projectButton, AppSymbol.Project), (prices, AppSymbol.Settings), (schedule, AppSymbol.Clock), (live, AppSymbol.Live), (theme, AppSymbol.Settings), (checkUpdates, AppSymbol.Refresh)
         })
         {
@@ -173,7 +175,50 @@ internal sealed class UsageDashboard : ThemedForm
             settingsGroup.Visible = !settingsGroup.Visible;
             settingsButton.Text = settingsGroup.Visible ? "收起工具" : "更多工具";
         };
-        utilities.Controls.AddRange([speed, subscription, statisticsDetails, settingsGroup, settingsButton]);
+        var sourcesFlyout = new DashboardOptionsFlyout(this, dataSourcesButton);
+        var sourcesHeading = new Label { Text = "统计数据源", AutoSize = true, Font = Presentation.BoldTextFont(8.5f), ForeColor = DashboardStyle.Ink, Margin = new Padding(2, 2, 2, 4) };
+        var includeCodexCheck = new ModernCheckBox { Text = "Codex", Checked = settings.IncludeCodex, AutoSize = true, AccessibleName = "统计 Codex 数据", Margin = new Padding(2, 3, 2, 3) };
+        var includeAntigravityCheck = new ModernCheckBox { Text = "Antigravity", Checked = settings.IncludeAntigravity, AutoSize = true, AccessibleName = "统计 Antigravity 数据", Margin = new Padding(2, 3, 2, 3) };
+        var includeWorkBuddyCheck = new ModernCheckBox { Text = "WorkBuddy", Checked = settings.IncludeWorkBuddy, AutoSize = true, AccessibleName = "统计 WorkBuddy 数据", Margin = new Padding(2, 3, 2, 3) };
+        var sourcesNote = new Label { Text = "关闭仅隐藏统计并暂停扫描，历史数据保留", AutoSize = true, Font = Presentation.TextFont(7.8f), ForeColor = DashboardStyle.Muted, Margin = new Padding(2, 6, 2, 2) };
+        sourcesFlyout.Controls.AddRange([sourcesHeading, includeCodexCheck, includeAntigravityCheck, includeWorkBuddyCheck, sourcesNote]);
+        void UpdateDataSourcesButton()
+        {
+            int enabledCount = (settings.IncludeCodex ? 1 : 0) + (settings.IncludeAntigravity ? 1 : 0) + (settings.IncludeWorkBuddy ? 1 : 0);
+            dataSourcesButton.Text = enabledCount < 3 ? $"统计来源 ({enabledCount}/3)" : "统计来源";
+            if (dataSourcesButton is FluentButton fb) fb.Selected = sourcesFlyout.Visible || enabledCount < 3;
+        }
+        void ToggleDataSource(CheckBox box, string label, Func<bool> getter, Action<bool> setter)
+        {
+            if (binding) return;
+            bool next = box.Checked;
+            if (next == getter()) return;
+            if (!next && !includeCodexCheck.Checked && !includeAntigravityCheck.Checked && !includeWorkBuddyCheck.Checked)
+            {
+                binding = true;
+                try { box.Checked = true; }
+                finally { binding = false; }
+                toast.ShowMessage("至少需要保留一个统计数据源");
+                return;
+            }
+            setter(next);
+            settings.Save(dataDirectory);
+            subscriptionSummary = null;
+            UpdateDataSourcesButton();
+            BindFilters();
+            SyncSubscriptionRangeOption();
+            SetRange();
+            toast.ShowMessage(next ? $"已开启 {label} 统计" : $"已关闭 {label} 统计（历史记录保留）");
+            if (next && hasLoadedOnce && capturePath is null && !busy)
+                _ = RefreshHistory();
+        }
+        includeCodexCheck.CheckedChanged += (_, _) => ToggleDataSource(includeCodexCheck, "Codex", () => settings.IncludeCodex, v => settings.IncludeCodex = v);
+        includeAntigravityCheck.CheckedChanged += (_, _) => ToggleDataSource(includeAntigravityCheck, "Antigravity", () => settings.IncludeAntigravity, v => settings.IncludeAntigravity = v);
+        includeWorkBuddyCheck.CheckedChanged += (_, _) => ToggleDataSource(includeWorkBuddyCheck, "WorkBuddy", () => settings.IncludeWorkBuddy, v => settings.IncludeWorkBuddy = v);
+        sourcesFlyout.VisibleChanged += (_, _) => UpdateDataSourcesButton();
+        dataSourcesButton.Click += (_, _) => sourcesFlyout.Toggle();
+        UpdateDataSourcesButton();
+        utilities.Controls.AddRange([speed, subscription, dataSourcesButton, statisticsDetails, settingsGroup, settingsButton]);
         versionLabel = new Label { Text = $"v{ProductVersionLabel}", ForeColor = DashboardStyle.Subtle, AutoSize = true, Font = Presentation.TextFont(8), Margin = new Padding(4, 7, 0, 0), Cursor = Cursors.Hand, AccessibleName = "版本与检查更新" };
         versionLabel.Click += (_, _) => OpenUpdateDialog(pendingUpdateResult is { UpdateAvailable: true } ? pendingUpdateResult : null);
         utilities.Controls.Add(versionLabel);
@@ -236,7 +281,7 @@ internal sealed class UsageDashboard : ThemedForm
             BackColor = HomeOverviewSurface.WarmGround
         };
         homeRangeSeg.Margin = new Padding(0, 0, 12, 0);
-        homeToolsSeg.Items.AddRange(hasWorkBuddy ? ["全部工具", "Codex", "Antigravity", "WorkBuddy"] : ["全部工具", "Codex", "Antigravity"]);
+        homeToolsSeg.Items.AddRange(BuildDesiredToolItems());
         homeToolsSeg.SelectedIndex = 0;
         homeToolsSeg.Margin = Padding.Empty;
         homeLeftControls.Controls.AddRange([homeRangeSeg, homeToolsSeg]);
@@ -295,7 +340,7 @@ internal sealed class UsageDashboard : ThemedForm
         quotaLayout.Controls.Add(quotaHeader, 0, 0);
         quotaLayout.Controls.Add(quotaPage, 0, 1);
         refreshQuota.Click += async (_, _) => await RefreshQuotaByUserAsync();
-        tools.Items.AddRange(hasWorkBuddy ? ["全部工具", "Codex", "Antigravity", "WorkBuddy"] : ["全部工具", "Codex", "Antigravity"]); tools.SelectedIndex = 0; tools.Margin = new Padding(14, 1, 0, 0);
+        tools.Items.AddRange(BuildDesiredToolItems()); tools.SelectedIndex = 0; tools.Margin = new Padding(14, 1, 0, 0);
         backToHomeButton.AccessibleName = "返回用量总览主页";
         backToHomeButton.Height = 30;
         backToHomeButton.Margin = new Padding(0, 3, 10, 0);
@@ -612,7 +657,7 @@ internal sealed class UsageDashboard : ThemedForm
         void SetPageVisibility(bool homeVisible, bool quotaVisible)
         {
             if (viewingHome == homeVisible && viewingQuota == quotaVisible) return;
-            filterFlyout.Dismiss(); chartFlyout.Dismiss();
+            filterFlyout.Dismiss(); chartFlyout.Dismiss(); sourcesFlyout.Dismiss();
             bool moveHomeControls = viewingHome != homeVisible;
             viewingHome = homeVisible;
             viewingQuota = quotaVisible;
@@ -844,10 +889,11 @@ internal sealed class UsageDashboard : ThemedForm
             }
             SyncEmptyOverlays();
             filterFlyout.Reposition();
+            sourcesFlyout.Reposition();
             chartFlyout.Reposition();
         }
-        moreFiltersButton.Click += (_, _) => { chartFlyout.Dismiss(); filterFlyout.Toggle(); };
-        chartOptionsButton.Click += (_, _) => { filterFlyout.Dismiss(); chartFlyout.Toggle(); };
+        moreFiltersButton.Click += (_, _) => { chartFlyout.Dismiss(); sourcesFlyout.Dismiss(); filterFlyout.Toggle(); };
+        chartOptionsButton.Click += (_, _) => { filterFlyout.Dismiss(); sourcesFlyout.Dismiss(); chartFlyout.Toggle(); };
         composition.CheckedChanged += (_, _) => AdaptHeight();
         SizeChanged += (_, _) => AdaptHeight(); layout.SizeChanged += (_, _) => AdaptHeight(); adaptHeight = AdaptHeight; AdaptHeight();
         AddTab("每日明细", dailyGrid, dailyEmpty); AddTab("项目", projectGrid, projectEmpty); AddTab("模型", modelGrid, modelEmpty);
@@ -1152,10 +1198,20 @@ internal sealed class UsageDashboard : ThemedForm
         "WorkBuddy" => "WorkBuddy",
         _ => null
     };
+    private string[] BuildDesiredToolItems()
+    {
+        var enabled = new List<string>(3);
+        if (settings.IncludeCodex) enabled.Add("Codex");
+        if (settings.IncludeAntigravity) enabled.Add("Antigravity");
+        if (settings.IncludeWorkBuddy && (hasWorkBuddy || (!settings.IncludeCodex && !settings.IncludeAntigravity)))
+            enabled.Add("WorkBuddy");
+        if (enabled.Count == 0) enabled.Add("Codex");
+        return enabled.Count == 1 ? [enabled[0]] : ["全部工具", .. enabled];
+    }
     private void SyncToolOptions()
     {
-        string[] desired = hasWorkBuddy ? ["全部工具", "Codex", "Antigravity", "WorkBuddy"] : ["全部工具", "Codex", "Antigravity"];
-        string current = tools.SelectedItem?.ToString() ?? "全部工具";
+        string[] desired = BuildDesiredToolItems();
+        string current = tools.Items.Count <= 1 && desired.Length > 1 ? desired[0] : (tools.SelectedItem?.ToString() ?? desired[0]);
         bool sameTools = tools.Items.Count == desired.Length
             && Enumerable.Range(0, desired.Length).All(i => Equals(tools.Items[i]?.ToString(), desired[i]));
         if (!sameTools)
@@ -1203,7 +1259,7 @@ internal sealed class UsageDashboard : ThemedForm
             if (homeRangeSeg.SelectedIndex != rIdx) homeRangeSeg.SelectedIndex = rIdx;
             if (tools.SelectedIndex >= 0 && tools.SelectedIndex < homeToolsSeg.Items.Count && homeToolsSeg.SelectedIndex != tools.SelectedIndex)
                 homeToolsSeg.SelectedIndex = tools.SelectedIndex;
-            homeOverview.SetQuotaFilter(CurrentToolFilter);
+            homeOverview.SetQuotaFilter(!settings.IncludeCodex ? "CodexDisabled" : CurrentToolFilter);
         }
         finally { binding = wasBinding; }
     }
@@ -1606,6 +1662,7 @@ internal sealed class UsageDashboard : ThemedForm
             var e = all[i];
             if (e.IsAntigravity) hasAntigravity = true;
             else if (e.IsWorkBuddy) hasWorkBuddyRecords = true;
+            if (!settings.IsEntryIncluded(e)) continue;
             long atVal = e.At ?? long.MinValue;
             if (!modelLatest.TryGetValue(e.Model, out long mMax) || atVal > mMax) modelLatest[e.Model] = atVal;
             presentRoles.Add(e.Agent);
@@ -1619,9 +1676,9 @@ internal sealed class UsageDashboard : ThemedForm
             }
         }
 
-        hasWorkBuddy = hasWorkBuddyRecords || Core.WorkBuddyPaths.ResolveHome(home, workbuddyHome, settings.IncludeWorkBuddy) is not null;
+        hasWorkBuddy = hasWorkBuddyRecords || Core.WorkBuddyPaths.ResolveHome(home, workbuddyHome, includeWorkBuddy: true) is not null;
         SyncToolOptions();
-        hasToolChoices = hasAntigravity || antigravityHome is not null || hasWorkBuddy;
+        hasToolChoices = (hasAntigravity || antigravityHome is not null || hasWorkBuddy) && tools.Items.Count > 1;
         tools.Visible = hasToolChoices;
         // Home always exposes tool choices so an unsampled account can show its empty state.
         if (!hasToolChoices && !viewingHome && tools.SelectedIndex != 0) tools.SelectedIndex = 0;
@@ -1773,14 +1830,16 @@ internal sealed class UsageDashboard : ThemedForm
                 }
                 cancellation.Token.ThrowIfCancellationRequested();
                 bool viewingPreviousCycle = rangeLabel == PreviousSubscriptionRangeLabel;
+                var enabledRecords = options.IncludeCodex && options.IncludeAntigravity && options.IncludeWorkBuddy
+                    ? records : records.Where(options.IsEntryIncluded).ToArray();
                 var summary = cachedSummary is not null && ReferenceEquals(records, cachedSummary.Records)
                     && today == cachedSummary.Day && filter.Tool == cachedSummary.Tool
                     && viewingPreviousCycle == cachedSummary.ViewingPreviousCycle ? cachedSummary
                     : new SubscriptionSummary(records, today, filter.Tool, viewingPreviousCycle,
                         viewingPreviousCycle && SubscriptionTracker.LatestCompletedCycle(options, filter.Tool, today) is { } prev
-                            ? [SubscriptionTracker.Evaluate(prev.Plan, prev.Window, records, options, today)]
-                            : SubscriptionTracker.EvaluateCurrentForView(records, options, today, filter.Tool));
-                var homeData = BuildHomeOverview(records, proj, options, today, filter.Tool, rangeLabel, allDaysSnapshot, summary.Cycles);
+                            ? [SubscriptionTracker.Evaluate(prev.Plan, prev.Window, enabledRecords, options, today)]
+                            : SubscriptionTracker.EvaluateCurrentForView(enabledRecords, options, today, filter.Tool));
+                var homeData = BuildHomeOverview(enabledRecords, proj, options, today, filter.Tool, rangeLabel, allDaysSnapshot, summary.Cycles);
                 return (Projection: proj, Buckets: buckets, SeriesNames: seriesNames, Summary: summary, Home: homeData);
             }, cancellation.Token);
             Task? pendingTrendTask = null;
@@ -1882,7 +1941,8 @@ internal sealed class UsageDashboard : ThemedForm
         return new(caption, proj.Totals, proj.Cost, current?.Totals.Build() ?? UsageTotals.Empty,
             current?.Cost.Build() ?? CostSummary.Empty, subscriptions, heatmap,
             SpeedTierSummary.Build(proj.Selected, options.TreatAllReviewFree), options.CompactNumbers,
-            agRequests, wbRequests);
+            agRequests, wbRequests,
+            options.IncludeCodex, options.IncludeAntigravity, options.IncludeWorkBuddy);
     }
     private void EnsureSessionsMaterialized()
     {

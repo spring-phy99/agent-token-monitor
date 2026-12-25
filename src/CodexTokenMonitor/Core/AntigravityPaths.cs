@@ -16,9 +16,9 @@ public static class AntigravityPaths
 
     public static string? ResolveHome(string codexHome, string? explicitAntigravityHome = null, bool includeAntigravity = true)
     {
+        if (!includeAntigravity) return null;
         if (!string.IsNullOrWhiteSpace(explicitAntigravityHome))
             return Path.GetFullPath(explicitAntigravityHome);
-        if (!includeAntigravity) return null;
         if (!PathsEqual(codexHome, SessionCatalog.DefaultHome)) return null;
         string defaultHome = DefaultHome;
         return Directory.Exists(defaultHome) ? Path.GetFullPath(defaultHome) : null;

@@ -8,9 +8,9 @@ public static class WorkBuddyPaths
 
     public static string? ResolveHome(string codexHome, string? explicitWorkBuddyHome = null, bool includeWorkBuddy = true)
     {
+        if (!includeWorkBuddy) return null;
         if (!string.IsNullOrWhiteSpace(explicitWorkBuddyHome))
             return Path.GetFullPath(explicitWorkBuddyHome);
-        if (!includeWorkBuddy) return null;
         if (!AntigravityPaths.PathsEqual(codexHome, SessionCatalog.DefaultHome)) return null;
         string defaultHome = DefaultHome;
         return Directory.Exists(Path.Combine(defaultHome, "projects")) ? Path.GetFullPath(defaultHome) : null;

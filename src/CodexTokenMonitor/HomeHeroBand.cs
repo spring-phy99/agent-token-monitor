@@ -330,9 +330,11 @@ internal sealed class HomeHeroBand : HomeOverviewCard
         tierArea = r;
         var tiers = d.SpeedTiers;
         var title = Row(r, r.Top, U(21));
-        string split = d.WorkBuddyRequests > 0
-            ? $"CDX {tiers.TotalRequests:N0} · AG {d.AntigravityRequests:N0} · WB {d.WorkBuddyRequests:N0}"
-            : $"CDX {tiers.TotalRequests:N0} · AG {d.PeriodTotals.Requests - tiers.TotalRequests:N0}";
+        var splitParts = new List<string>(3);
+        if (d.IncludeCodex) splitParts.Add($"CDX {tiers.TotalRequests:N0}");
+        if (d.IncludeAntigravity) splitParts.Add($"AG {(d.WorkBuddyRequests > 0 || d.IncludeWorkBuddy || !d.IncludeCodex ? d.AntigravityRequests : d.PeriodTotals.Requests - tiers.TotalRequests):N0}");
+        if (d.IncludeWorkBuddy && (d.WorkBuddyRequests > 0 || !d.IncludeCodex || !d.IncludeAntigravity)) splitParts.Add($"WB {d.WorkBuddyRequests:N0}");
+        string split = string.Join(" · ", splitParts);
         int titleWidth = Math.Min(r.Width / 2, TextWidth("模型请求", label) + U(4));
         TextLine(g, "模型请求", label, DashboardStyle.Muted, new Rectangle(title.X, title.Y, titleWidth, title.Height));
         TextLine(g, split, small, DashboardStyle.Muted, new Rectangle(title.X + titleWidth, title.Y, r.Width - titleWidth, title.Height), TextFormatFlags.Right);
